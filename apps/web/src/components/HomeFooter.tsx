@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useBranding } from '../branding'
-import { BUILD_VERSION } from '../config/version'
+import { BUILD_VERSION, versionLabel } from '../config/version'
 import { tx } from '../i18n'
 
 /** Bottom of the home page: the product name and the version of this web build; tapped, also the API's. */
@@ -18,8 +18,8 @@ export function HomeFooter() {
         onClick={() => setBoth((v) => !v)}
       >
         {both
-          ? `Web v${BUILD_VERSION} · API ${branding.api_version ? `v${branding.api_version}` : '—'}`
-          : `v${BUILD_VERSION}`}
+          ? `Web ${versionLabel(BUILD_VERSION)} · API ${versionLabel(branding.api_version) || '—'}`
+          : versionLabel(BUILD_VERSION)}
       </button>
     </footer>
   )

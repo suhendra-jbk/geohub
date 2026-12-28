@@ -20,9 +20,7 @@ jobs:
           api=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           web=$(jq -r .version apps/web/package.json)
           echo "tag=$tag Cargo.toml=$api apps/web/package.json=$web"
-          img=$(sed -n "s/.*image: geohub\/api:\${APP_VERSION:-\([0-9.]*\)}.*/\1/p" docker-compose.yml)
-          echo "docker-compose.yml image tag=$img"
-          test "$tag" = "$api" && test "$tag" = "$web" && test "$tag" = "$img"
+          test "$tag" = "$api" && test "$tag" = "$web"
 
       - name: Release notes from CHANGELOG.md
         run: |

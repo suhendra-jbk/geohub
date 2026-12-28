@@ -34,7 +34,7 @@ Without npm: `docker compose --env-file .env.local up -d --build --wait`. Always
 
 The compose project name (`COMPOSE_PROJECT_NAME`, default `geohub`) is the `<name>` of the containers and the volumes (`<name>_pgdata`, ...). To run two stacks on one machine, give each its own `COMPOSE_PROJECT_NAME`, ports and secrets (for example `geohub-dev` and `geohub-stg`, each with its own env file). Changing the name of an existing stack makes compose use new, empty volumes, so copy the data over first. For the end-to-end tests against a stack with another name, set `GEOHUB_E2E_API_CONTAINER` to its API container.
 
-The API image is tagged with the version in `docker-compose.yml` (`geohub/api:X.Y.Z`), the web dev image is `geohub/web:dev`. The root `package.json` only holds shortcuts (no dependencies, no version); the API is Rust and `apps/web` is the only JavaScript package, so there is no workspace tooling (pnpm, Turborepo) to configure. `npm run infra:up` starts `db` and `storage` only.
+The images built here are `geohub/api:dev` and `geohub/web:dev`, and the app shows `dev` as its version: a version number always means a release. The root `package.json` only holds shortcuts (no dependencies, no version); the API is Rust and `apps/web` is the only JavaScript package, so there is no workspace tooling (pnpm, Turborepo) to configure. `npm run infra:up` starts `db` and `storage` only.
 
 `APP_ENV=development` opens private hosts and plain http for trying external services; production stays closed, see [runtime modes](modules/runtime-modes.md).
 
