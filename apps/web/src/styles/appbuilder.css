@@ -1,8 +1,11 @@
 /* App Builder — editor, viewer and widgets. Token based (light & dark). */
 
 /* ---------------------------------------------------------------- app chrome */
+/* The page itself never scrolls (base.css), so the viewer does. */
 .ab-viewer {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
   background: var(--bg);
   color: var(--text);
 }

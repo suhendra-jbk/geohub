@@ -1403,13 +1403,16 @@
 .auth {
   position: relative;
   isolation: isolate;
-  min-height: 100vh;
+  /* The page itself never scrolls (base.css). `safe`: on a short screen the top stays reachable. */
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: var(--space-5);
-  padding: var(--space-6) var(--space-4);
+  padding: 64px var(--space-4); /* room for .auth-top */
   background: var(--bg);
 }
 .auth::before {
@@ -1424,7 +1427,7 @@
   mask: var(--contour-pattern) 0 0 / 640px 320px repeat;
 }
 .auth-top {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   right: 0;

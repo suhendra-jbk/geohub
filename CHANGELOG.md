@@ -14,6 +14,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - App Builder: charts have new colors that start with emerald, also in saved apps. Colors set by hand stay. In a new *Operations Dashboard* the donut chart has a legend.
 
 ### Fixed
+- App Builder: an app opened from its link can be scrolled. Everything below the first screen was cut off. The sign-in page also scrolls on a short screen, such as a phone held sideways.
 - Databases: the preview of a table with an empty value in the column it is sorted by no longer stops the API (PostgreSQL and MySQL).
 - App Builder: years are shown as `2022` instead of `2,022` in the table, details, list and search widgets, like in the rest of GeoHub.
 - App Builder: after *Duplicate*, the copy is selected. The original stayed selected, so the *Delete* key removed it instead of the copy.
