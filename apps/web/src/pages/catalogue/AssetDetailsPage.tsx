@@ -109,7 +109,7 @@ const AssetPreviewMap = lazy(() => import('../../components/asset/AssetPreviewMa
 
 type TabId = 'overview' | 'data' | 'related' | 'source' | 'settings'
 
-const isData = (a: PortalAsset) => a.type === 'dataset' || a.type === 'form'
+const isData = (a: PortalAsset) => a.type === 'dataset'
 const cfg = (a: PortalAsset) => (a.config ?? {}) as Record<string, unknown>
 const fmtDate = (iso: string) =>
   iso ? new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '—'
@@ -591,7 +591,7 @@ function Overview({
         )}
 
         {(layers.length > 0 ||
-          ['map', 'service', 'tile', 'dataset', 'form', 'raster'].includes(asset.type)) && (
+          ['map', 'service', 'tile', 'dataset', 'raster'].includes(asset.type)) && (
           <section className="ad-section">
             <div className="ad-section-head">
               <h2>

@@ -21,9 +21,10 @@ use axum::{
     extract::{Path, State},
     Json,
 };
-use geohub_policy::{Permission, PolicyRule, MAX_FIELD_LEN};
+use geohub_policy::{Permission, PolicyRule, Principal, MAX_FIELD_LEN};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::acl;
@@ -134,8 +135,8 @@ pub(crate) fn read_schema(config: &Value) -> Vec<FieldDef> {
 
 async fn require_dataset(state: &AppState, p: &geohub_policy::Principal, id: Uuid) -> Result<(acl::AssetHead, Value)> {
     let (head, _) = acl::require_permission(state, Some(p), id, Permission::Manage).await?;
-    if head.asset_type != "dataset" && head.asset_type != "form" {
-        return Err(AppError::bad("schemas apply to datasets and forms only"));
+    if head.asset_type != "dataset" {
+        return Err(AppError::bad("schemas apply to datasets only"));
     }
     let (config,): (Value,) = sqlx::query_as("SELECT config FROM assets WHERE id = $1").bind(id).fetch_one(&state.db).await?;
     Ok((head, config))
@@ -227,6 +228,13 @@ pub struct SchemaIn {
     drops: Vec<String>,
 }
 
+impl SchemaIn {
+    /// A new schema that renames and drops nothing.
+    pub(crate) fn fields_only(fields: Vec<FieldDef>) -> Self {
+        SchemaIn { fields, renames: Vec::new(), drops: Vec::new() }
+    }
+}
+
 /// Names of new/renamed fields: letters, digits and underscore, not starting with a digit.
 pub(crate) fn valid_new_name(n: &str) -> bool {
     let mut c = n.chars();
@@ -311,10 +319,48 @@ pub async fn put(
     Auth(p): Auth,
     meta: ReqMeta,
     Path(id): Path<Uuid>,
-    Json(mut b): Json<SchemaIn>,
+    Json(b): Json<SchemaIn>,
 ) -> Result<Json<SchemaOut>> {
-    let (_, config) = require_dataset(&state, &p, id).await?;
-    let old = read_schema(&config);
+    require_dataset(&state, &p, id).await?;
+    let mut tx = state.db.begin().await?;
+    let config = lock(&mut tx, id).await?;
+    let changes = apply(&mut tx, &p, id, &config, b).await?;
+    tx.commit().await?;
+    record_change(&state, &p, &meta, id, changes).await;
+    get(State(state), Auth(p), Path(id)).await
+}
+
+/// The config of a dataset, which nobody else changes until the transaction ends.
+pub(crate) async fn lock(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> Result<Value> {
+    let config: Option<Value> =
+        sqlx::query_scalar("SELECT config FROM assets WHERE id = $1 FOR UPDATE").bind(id).fetch_optional(&mut **tx).await?;
+    config.ok_or(AppError::NotFound)
+}
+
+pub(crate) async fn record_change(state: &AppState, p: &Principal, meta: &ReqMeta, id: Uuid, changes: Value) {
+    let ev = Event::new("dataset.schema_changed").target("asset", id, None).details(changes);
+    audit::record(state, Some(p), Some(meta), ev).await;
+}
+
+/// Names, types, domains and the number of the fields of a schema.
+pub(crate) fn check_fields(fields: &[FieldDef]) -> Result<()> {
+    if fields.len() > MAX_FIELDS {
+        return Err(AppError::bad(format!("max {MAX_FIELDS} fields")));
+    }
+    let mut lower = HashSet::new();
+    for f in fields {
+        if !valid_existing_name(&f.name) || !lower.insert(f.name.to_lowercase()) {
+            return Err(AppError::bad(format!("invalid or duplicate field name: {:?}", f.name)));
+        }
+        validate_field(f)?;
+    }
+    Ok(())
+}
+
+/// Changes the schema of a dataset, with its stored values, policies and forms. `config` is what
+/// [`lock`] returned; the caller has checked the permission. Returns what changed, for the audit log.
+pub(crate) async fn apply(tx: &mut Transaction<'_, Postgres>, p: &Principal, id: Uuid, config: &Value, mut b: SchemaIn) -> Result<Value> {
+    let old = read_schema(config);
     let old_by_name: HashMap<&str, &FieldDef> = old.iter().map(|f| (f.name.as_str(), f)).collect();
 
     // Imported datasets mirror their source: names, types and nullability are
@@ -333,7 +379,7 @@ pub async fn put(
     // Relation keys: clients do not send the marker, so it is carried over from
     // the stored field (and a client-sent one is ignored). A marked field may
     // not be renamed, retyped, dropped or left out.
-    let relations = crate::routes::relations::child_relations(&state.db, id).await?;
+    let relations = crate::routes::relations::child_relations(&mut **tx, id).await?;
     for f in b.fields.iter_mut() {
         f.relation = old_by_name.get(f.name.as_str()).and_then(|o| o.relation);
     }
@@ -348,21 +394,12 @@ pub async fn put(
     }
 
     // ---- validate the request as a whole
-    if b.fields.len() > MAX_FIELDS {
-        return Err(AppError::bad(format!("max {MAX_FIELDS} fields")));
-    }
-    let mut lower = HashSet::new();
-    for f in &b.fields {
-        if !valid_existing_name(&f.name) || !lower.insert(f.name.to_lowercase()) {
-            return Err(AppError::bad(format!("invalid or duplicate field name: {:?}", f.name)));
-        }
-        validate_field(f)?;
-    }
+    check_fields(&b.fields)?;
     let (present,): (Vec<String>,) = sqlx::query_as(
         "SELECT COALESCE(array_agg(DISTINCT k), '{}') FROM features f, jsonb_object_keys(f.props) k WHERE f.asset_id = $1 AND NOT f.deleted",
     )
     .bind(id)
-    .fetch_one(&state.db)
+    .fetch_one(&mut **tx)
     .await?;
     let present: HashSet<String> = present.into_iter().collect();
     let exists = |n: &str| old_by_name.contains_key(n) || present.contains(n);
@@ -401,7 +438,7 @@ pub async fn put(
     }
 
     // policies: block drops used by row filters; rewrite the rest
-    let mut policies = load_policies(&state.db, id).await?;
+    let mut policies = load_policies(&mut **tx, id).await?;
     for d in &b.drops {
         if let Some((_, name, _)) = policies.iter().find(|(_, _, r)| r.filters_on(d)) {
             return Err(AppError::Conflict(format!(
@@ -410,13 +447,12 @@ pub async fn put(
         }
     }
 
-    let mut tx = state.db.begin().await?;
     let mut touched: u64 = 0;
 
     // Renames and drops are applied to feature history too, so old snapshots
     // follow the current schema (a dropped field's values are gone everywhere).
     // They add no history versions of their own.
-    sqlx::query("SET LOCAL geohub.skip_history = 'on'").execute(&mut *tx).await?;
+    sqlx::query("SET LOCAL geohub.skip_history = 'on'").execute(&mut **tx).await?;
     const KEYED_TABLES: [&str; 2] = ["features", "feature_history"];
 
     for d in &b.drops {
@@ -424,7 +460,7 @@ pub async fn put(
             let n = sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET props = props - $2 WHERE asset_id = $1 AND props ? $2")))
                 .bind(id)
                 .bind(d)
-                .execute(&mut *tx)
+                .execute(&mut **tx)
                 .await?
                 .rows_affected();
             if table == "features" {
@@ -443,7 +479,7 @@ pub async fn put(
                 .bind(id)
                 .bind(&r.from)
                 .bind(tmp(i))
-                .execute(&mut *tx)
+                .execute(&mut **tx)
                 .await?
                 .rows_affected();
             if table == "features" {
@@ -453,12 +489,12 @@ pub async fn put(
     }
     for (i, r) in b.renames.iter().enumerate().filter(|(_, r)| r.from != r.to) {
         for table in KEYED_TABLES {
-            sqlx::query(sqlx::AssertSqlSafe(rename_sql(table))).bind(id).bind(tmp(i)).bind(&r.to).execute(&mut *tx).await?;
+            sqlx::query(sqlx::AssertSqlSafe(rename_sql(table))).bind(id).bind(tmp(i)).bind(&r.to).execute(&mut **tx).await?;
         }
     }
     // Type conversions change stored values: they are recorded as new versions
     // (by the schema editor) so the latest snapshot always matches `features`.
-    sqlx::query("SET LOCAL geohub.skip_history = 'off'").execute(&mut *tx).await?;
+    sqlx::query("SET LOCAL geohub.skip_history = 'off'").execute(&mut **tx).await?;
 
     // type changes (compare against the field's previous definition, following renames)
     let previous = |name: &str| -> Option<&FieldDef> {
@@ -477,7 +513,7 @@ pub async fn put(
                WHERE asset_id = $1 AND NOT deleted AND props ? $2 AND jsonb_typeof(props -> $2) <> 'null') x
               WHERE NOT ({ok})"
         );
-        let (bad,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(check)).bind(id).bind(&f.name).fetch_one(&mut *tx).await?;
+        let (bad,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(check)).bind(id).bind(&f.name).fetch_one(&mut **tx).await?;
         if bad > 0 {
             return Err(AppError::Conflict(format!(
                 "{bad} value(s) in {:?} cannot be converted to {}; fix or clear them first",
@@ -490,7 +526,7 @@ pub async fn put(
                     updated_by = $3
               WHERE asset_id = $1 AND props ? $2 AND jsonb_typeof(props -> $2) <> 'null'"
         );
-        touched += sqlx::query(sqlx::AssertSqlSafe(upd)).bind(id).bind(&f.name).bind(p.user_id).execute(&mut *tx).await?.rows_affected();
+        touched += sqlx::query(sqlx::AssertSqlSafe(upd)).bind(id).bind(&f.name).bind(p.user_id).execute(&mut **tx).await?.rows_affected();
         if was.is_some() {
             retyped.push(json!({ "field": f.name, "from": was, "to": f.data_type }));
         }
@@ -504,7 +540,7 @@ pub async fn put(
         )
         .bind(id)
         .bind(&f.name)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
         if missing > 0 {
             return Err(AppError::Conflict(format!("{missing} feature(s) have no value for {:?}; it cannot be required yet", f.name)));
@@ -524,7 +560,7 @@ pub async fn put(
             sqlx::query("UPDATE asset_policies SET rule = $2 WHERE id = $1")
                 .bind(*pid)
                 .bind(serde_json::to_value(&*rule).map_err(AppError::internal)?)
-                .execute(&mut *tx)
+                .execute(&mut **tx)
                 .await?;
         }
     }
@@ -533,21 +569,15 @@ pub async fn put(
     sqlx::query("UPDATE assets SET config = jsonb_set(config, '{schema}', $2) WHERE id = $1")
         .bind(id)
         .bind(&schema)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
-    tx.commit().await?;
+    let moved: HashMap<String, String> = b.renames.iter().filter(|r| r.from != r.to).map(|r| (r.from.clone(), r.to.clone())).collect();
+    if !moved.is_empty() {
+        crate::routes::forms::rename_columns(tx, id, &moved).await?;
+    }
 
     let added: Vec<&str> =
         b.fields.iter().filter(|f| previous(&f.name).is_none() && !present.contains(&f.name)).map(|f| f.name.as_str()).collect();
     let renames: Vec<Value> = b.renames.iter().filter(|r| r.from != r.to).map(|r| json!({ "from": r.from, "to": r.to })).collect();
-    audit::record(
-        &state,
-        Some(&p),
-        Some(&meta),
-        Event::new("dataset.schema_changed").target("asset", id, None).details(json!({
-            "added": added, "renamed": renames, "dropped": b.drops, "retyped": retyped, "features_updated": touched
-        })),
-    )
-    .await;
-    get(State(state), Auth(p), Path(id)).await
+    Ok(json!({ "added": added, "renamed": renames, "dropped": b.drops, "retyped": retyped, "features_updated": touched }))
 }

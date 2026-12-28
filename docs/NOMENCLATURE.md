@@ -10,7 +10,8 @@ GeoHub uses its own terms. Rough ArcGIS Online equivalents:
 | `service` | Map/Feature Service (external), shown as *Service* | WMS/WFS |
 | `tile` | Tile layer (*Layanan tile* / Tile service) | WMTS, XYZ, TMS |
 | `datasource` | Connection to a database or external service, shown as *Database*, or as *External service* for ArcGIS and REST | read-only |
-| `file`, `app`, `form` | File, app, Survey | |
+| `file`, `app` | File, app | |
+| `form` | Survey123 form | Questions over one dataset; the answers are in the dataset |
 | **Catalogue** | My Content | Single-level personal folders, like My Content |
 | **Team** | Group | Member roles: `member` / `manager` |
 | **Organization** | Organization | |

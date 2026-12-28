@@ -103,7 +103,7 @@ pub async fn load_rules(state: &AppState, asset_id: Uuid) -> Result<Vec<PolicyRu
 
 pub async fn dataset_access(state: &AppState, p: Option<&Principal>, asset_id: Uuid) -> Result<(AssetHead, DataAccess)> {
     let (head, perm) = asset_with_permission(state, p, asset_id).await?;
-    if head.asset_type != "dataset" && head.asset_type != "form" {
+    if head.asset_type != "dataset" {
         return Err(AppError::bad("asset is not a dataset"));
     }
     let rules = if perm == Permission::Manage { Vec::new() } else { load_rules(state, asset_id).await? };

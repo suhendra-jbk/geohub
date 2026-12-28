@@ -44,7 +44,7 @@ The server never overwrites a newer version: an op with a stale `base_version` i
 - *Find a feature* (`SearchSheet.tsx`) searches all values of the layers on the device; a choice is found by its label. It shows the first 50.
 - *Not sent* (`/field?view=unsent`, with `&map=<id>` for one map) lists the queued edits and attachments (`field/unsent.ts`). An entry links to `/field/<id>?feature=<dataset>:<feature>`, which opens the feature on the map.
 - Favorites are those of the catalogue. A choice made offline is kept on the device and sent with the next sync.
-- Photos and audio are uploaded after their feature exists on the server (presigned PUT, then `complete`).
+- Photos and audio are uploaded after their feature exists on the server (presigned PUT, then `complete`), under an id chosen on the device: an upload that is tried again is not added twice.
 - Conflicts keep the server copy and appear under *Masalah sinkron* (Sync issues). Nothing is dropped without the officer discarding it.
 - An edit or attachment the server refuses (row outside the officer's policy, share withdrawn, item deleted, server fault) stays queued, is shown in Issues and is tried again on every sync until the officer discards it. The other datasets still sync.
 - A save sends only the changed fields, based on the version the officer had opened. If someone else's change arrived while the form was open, the result is a conflict, not an overwrite.
@@ -61,6 +61,7 @@ The server never overwrites a newer version: an op with a stale `base_version` i
 
 A deployment (*Peta Field* in the Indonesian UI) is an asset of type `field` that points to a map (`config = {version: 1, mapId}`). It has its own title, sharing, link (`/field/<id>`) and QR code, so one map can serve several teams.
 
+- Instead of a map, the config can name datasets (`targets`), and it can bind [forms](forms.md#in-a-field-deployment) to datasets. The API accepts both; GeoHub Field does not use them yet.
 - Creating it, or pointing it to another map, needs a map the author can view. The API gives the same error for a map that does not exist and one the author cannot see.
 - **It gives no access.** Officers need the deployment, its map and the datasets in it. The *Sharing* settings of a deployment check this for each person and team, related tables included, and can add the missing shares: *view*, or *edit* for layers marked *Editable in Field*. An existing share is never lowered or shortened. The check does not test a team against data policies; it says so where a dataset has them.
 - It is never public, because Field needs a sign-in. When it is open to the organization, members can only view its layers: visibility never gives edit.

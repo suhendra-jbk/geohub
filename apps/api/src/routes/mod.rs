@@ -9,6 +9,7 @@ pub mod fileexports;
 pub mod fileimports;
 pub mod files;
 pub mod folders;
+pub mod forms;
 pub mod health;
 pub mod history;
 pub mod imports;
@@ -98,6 +99,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/assets/{id}/policies/{pid}", delete(assets::delete_policy))
         .route("/api/assets/{id}/access", get(assets::effective_access))
         .route("/api/assets/{id}/schema", get(schema::get).put(schema::put))
+        .route("/api/forms", post(forms::create))
+        .route("/api/assets/{id}/form", get(forms::get))
+        .route("/api/assets/{id}/form/draft", put(forms::save_draft))
+        .route("/api/assets/{id}/form/publish", post(forms::publish))
+        .route("/api/assets/{id}/forms", get(forms::of_dataset))
         .route("/api/assets/{id}/upload", post(files::upload_url))
         .route("/api/assets/{id}/upload/complete", post(files::upload_complete))
         .route("/api/assets/{id}/download", get(files::download))

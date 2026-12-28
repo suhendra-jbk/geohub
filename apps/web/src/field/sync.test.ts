@@ -283,6 +283,24 @@ describe('related tables and attachments', () => {
     expect(server.attachments).toEqual([{ dataset: 'hidran', feature: id, filename: 'foto.jpg' }])
     expect(await db.all<PendingBlob>('blobs')).toEqual([])
   })
+
+  it('sends an attachment once, also when the last answer was lost', async () => {
+    const id = await saveFeature('hidran', null, point(107, -6), { nama: 'Baru' })
+    await attach('hidran', id, new Blob(['x']), 'foto.jpg')
+    const answer = server.fetch
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof answer>) => {
+      const res = await answer(...args)
+      if (String(args[0]).endsWith('/complete')) throw new TypeError('connection lost')
+      return res
+    })
+    await syncAll()
+    expect(server.attachments).toHaveLength(1)
+    expect(await db.all<PendingBlob>('blobs')).toHaveLength(1)
+    vi.stubGlobal('fetch', answer)
+    await syncAll()
+    expect(server.attachments).toHaveLength(1)
+    expect(await db.all<PendingBlob>('blobs')).toEqual([])
+  })
 })
 
 describe('one map at a time', () => {

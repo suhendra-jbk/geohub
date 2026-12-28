@@ -39,7 +39,7 @@ GeoHub Field uses the choice lists, ranges and defaults in its forms.
 - File bytes never pass through the API:
   - uploads and downloads go directly between the browser and S3-compatible storage through presigned URLs (`…/upload`, `…/upload/complete`, `…/download`);
   - the API only authorizes the request and verifies the result.
-- Feature attachments (photos, audio) follow the same flow (`…/features/{fid}/attachments`, `/api/attachments/{aid}`).
+- Feature attachments (photos, audio, signatures) follow the same flow (`…/features/{fid}/attachments`, `/api/attachments/{aid}`). The client may choose the `id`: sending it again continues that upload, so a retry never adds a second attachment. `question_id` names the [form](forms.md) question it answers.
 - Each organization has a storage quota.
 - `storage` is a sans-IO S3 client (`rusty-s3`): it only signs requests, and `reqwest` sends them.
 

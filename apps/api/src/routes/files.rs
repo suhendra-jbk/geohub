@@ -16,6 +16,7 @@ use crate::acl::{self, bind_all_as, row_predicate};
 use crate::audit::{self, Event};
 use crate::auth::{Auth, MaybeAuth, ReqMeta};
 use crate::error::{AppError, Result};
+use crate::forms::valid_question_id;
 use crate::state::AppState;
 use crate::storage::{allowed_content_type, Storage};
 
@@ -28,6 +29,19 @@ pub struct UploadReq {
     filename: String,
     content_type: String,
     size: i64,
+}
+
+#[derive(Deserialize)]
+pub struct AttachReq {
+    #[serde(flatten)]
+    file: UploadReq,
+    /// Chosen by the client. Sending the same id again continues that upload instead of adding a
+    /// second attachment, when the answer to the first request was lost.
+    #[serde(default)]
+    id: Option<Uuid>,
+    /// The question of a form that the file answers.
+    #[serde(default)]
+    question_id: Option<String>,
 }
 
 fn check_upload(state: &AppState, b: &UploadReq) -> Result<&'static str> {
@@ -158,8 +172,11 @@ pub struct AttachmentOut {
     content_type: String,
     size_bytes: i64,
     status: String,
+    question_id: Option<String>,
     created_at: DateTime<Utc>,
 }
+
+const ATTACHMENT_COLUMNS: &str = "id, feature_id, filename, content_type, size_bytes, status, question_id, created_at";
 
 /// Is the feature inside the caller's readable (or writable) rows?
 async fn feature_in_scope(state: &AppState, p: Option<&geohub_policy::Principal>, asset_id: Uuid, fid: Uuid, write: bool) -> Result<()> {
@@ -184,10 +201,10 @@ pub async fn list_attachments(
         return Ok(Json(Vec::new())); // view-only from the start: nothing was ever attached
     }
     feature_in_scope(&state, p.as_ref(), id, fid, false).await?;
-    let rows = sqlx::query_as(
-        "SELECT id, feature_id, filename, content_type, size_bytes, status, created_at FROM attachments
-          WHERE asset_id = $1 AND feature_id = $2 AND status = 'ready' ORDER BY created_at",
-    )
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {ATTACHMENT_COLUMNS} FROM attachments
+          WHERE asset_id = $1 AND feature_id = $2 AND status = 'ready' ORDER BY created_at"
+    )))
     .bind(id)
     .bind(fid)
     .fetch_all(&state.db)
@@ -199,17 +216,30 @@ pub async fn create_attachment(
     State(state): State<AppState>,
     Auth(p): Auth,
     Path((id, fid)): Path<(Uuid, Uuid)>,
-    Json(b): Json<UploadReq>,
+    Json(AttachReq { file: b, id: wanted, question_id }): Json<AttachReq>,
 ) -> Result<Response> {
     acl::ensure_writable(&acl::asset_with_permission(&state, Some(&p), id).await?.0)?;
     let s = storage(&state)?;
     let ext = check_upload(&state, &b)?;
     feature_in_scope(&state, Some(&p), id, fid, true).await?;
     let (head, _) = acl::asset_with_permission(&state, Some(&p), id).await?;
+    if question_id.as_deref().is_some_and(|q| !valid_question_id(q)) {
+        return Err(AppError::bad("invalid question_id"));
+    }
+    let known = match wanted {
+        Some(aid) => started(&state, &p, id, fid, aid).await?,
+        None => None,
+    };
+    if let Some(k) = known {
+        if k.ready {
+            return Ok(no_store(Json(json!({ "id": k.id, "status": "ready" })).into_response()));
+        }
+        return Ok(ticket(s, k.id, &k.key, &k.content_type));
+    }
     check_quota(&state, head.org_id, b.size).await?;
-    let aid = Uuid::new_v4();
+    let aid = wanted.unwrap_or_else(Uuid::new_v4);
     let key = format!("org/{}/attachments/{}/{}.{}", head.org_id, id, aid, ext);
-    sqlx::query("INSERT INTO attachments (id, asset_id, feature_id, storage_key, filename, content_type, size_bytes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)")
+    sqlx::query("INSERT INTO attachments (id, asset_id, feature_id, storage_key, filename, content_type, size_bytes, created_by, question_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
         .bind(aid)
         .bind(id)
         .bind(fid)
@@ -218,18 +248,57 @@ pub async fn create_attachment(
         .bind(&b.content_type)
         .bind(b.size)
         .bind(p.user_id)
+        .bind(question_id)
         .execute(&state.db)
         .await?;
-    let url = s.presign_put(&key, &b.content_type);
-    Ok(no_store(
-        Json(json!({ "id": aid, "upload_url": url, "method": "PUT", "headers": { "content-type": b.content_type } })).into_response(),
-    ))
+    Ok(ticket(s, aid, &key, &b.content_type))
+}
+
+fn ticket(s: &Storage, aid: Uuid, key: &str, content_type: &str) -> Response {
+    let url = s.presign_put(key, content_type);
+    no_store(
+        Json(json!({ "id": aid, "status": "pending", "upload_url": url, "method": "PUT", "headers": { "content-type": content_type } }))
+            .into_response(),
+    )
+}
+
+struct Started {
+    id: Uuid,
+    key: String,
+    content_type: String,
+    ready: bool,
+}
+
+/// The attachment of this feature that was started before under this id; the id of any other is refused.
+/// The caller may edit the feature. An unfinished upload becomes theirs: on a shared device, the
+/// next person to sign in sends what the last one left.
+async fn started(state: &AppState, p: &geohub_policy::Principal, asset_id: Uuid, fid: Uuid, id: Uuid) -> Result<Option<Started>> {
+    let row: Option<(bool, String, String, bool)> = sqlx::query_as(
+        "SELECT asset_id = $2 AND feature_id IS NOT DISTINCT FROM $3, storage_key, content_type, status = 'ready' FROM attachments WHERE id = $1",
+    )
+    .bind(id)
+    .bind(asset_id)
+    .bind(fid)
+    .fetch_optional(&state.db)
+    .await?;
+    match row {
+        None => Ok(None),
+        Some((true, key, content_type, ready)) => {
+            sqlx::query("UPDATE attachments SET created_by = $2 WHERE id = $1 AND status = 'pending'")
+                .bind(id)
+                .bind(p.user_id)
+                .execute(&state.db)
+                .await?;
+            Ok(Some(Started { id, key, content_type, ready }))
+        }
+        Some(_) => Err(AppError::Conflict("already exists".into())),
+    }
 }
 
 pub async fn complete_attachment(State(state): State<AppState>, Auth(p): Auth, Path(aid): Path<Uuid>) -> Result<Json<AttachmentOut>> {
     let s = storage(&state)?;
-    let (asset_id, fid, key, created_by): (Uuid, Option<Uuid>, String, Option<Uuid>) =
-        sqlx::query_as("SELECT asset_id, feature_id, storage_key, created_by FROM attachments WHERE id = $1 AND status = 'pending'")
+    let (asset_id, key, created_by, status): (Uuid, String, Option<Uuid>, String) =
+        sqlx::query_as("SELECT asset_id, storage_key, created_by, status FROM attachments WHERE id = $1")
             .bind(aid)
             .fetch_optional(&state.db)
             .await?
@@ -237,24 +306,31 @@ pub async fn complete_attachment(State(state): State<AppState>, Auth(p): Auth, P
     if created_by != Some(p.user_id) {
         return Err(AppError::NotFound);
     }
+    let select = format!("SELECT {ATTACHMENT_COLUMNS} FROM attachments WHERE id = $1");
+    let stored = || sqlx::query_as::<_, AttachmentOut>(sqlx::AssertSqlSafe(select.clone())).bind(aid).fetch_one(&state.db);
+    if status == "ready" {
+        return Ok(Json(stored().await?)); // sent again: the first answer was lost
+    }
     let size = s.head(&state.http, &key).await?.ok_or_else(|| AppError::bad("object not found; upload first"))? as i64;
     let (head, _) = acl::asset_with_permission(&state, Some(&p), asset_id).await?;
     let mut tx = state.db.begin().await?;
-    let row: AttachmentOut = sqlx::query_as(
-        "UPDATE attachments SET status = 'ready', size_bytes = $2 WHERE id = $1
-         RETURNING id, feature_id, filename, content_type, size_bytes, status, created_at",
-    )
+    let row: Option<AttachmentOut> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "UPDATE attachments SET status = 'ready', size_bytes = $2 WHERE id = $1 AND status = 'pending' RETURNING {ATTACHMENT_COLUMNS}"
+    )))
     .bind(aid)
     .bind(size)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
+    let Some(row) = row else {
+        drop(tx);
+        return Ok(Json(stored().await?)); // another request completed it just now, and counted its size
+    };
     sqlx::query("UPDATE organizations SET storage_used_bytes = storage_used_bytes + $2 WHERE id = $1")
         .bind(head.org_id)
         .bind(size)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    let _ = fid;
     Ok(Json(row))
 }
 

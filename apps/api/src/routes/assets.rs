@@ -15,12 +15,20 @@ use crate::audit::{self, Event};
 use crate::auth::{self, Auth, MaybeAuth, ReqMeta};
 use crate::datasource;
 use crate::error::{AppError, Result};
-use crate::routes::{features, relations};
+use crate::routes::{features, forms, relations};
 use crate::state::AppState;
 
 pub const ASSET_TYPES: &[&str] = &["map", "dataset", "service", "tile", "file", "app", "form", "datasource", "raster", "field"];
 const MAX_CONFIG_BYTES: usize = 1024 * 1024;
 const FIELD_NOT_PUBLIC: &str = "a field deployment cannot be public: GeoHub Field needs a sign-in";
+const FORM_NOT_PUBLIC: &str = "a form cannot be public: it is filled in with GeoHub Field, which needs a sign-in";
+const FORM_ONLY_VIA_ROUTE: &str = "forms are created with POST /api/forms and changed with /api/assets/{id}/form";
+const BAD_MAP: &str = "mapId must be a map you can view";
+/// One message each for every reason, so they do not reveal whether an asset exists.
+const BAD_TARGET: &str = "targets must be datasets you can edit, each once, with a related table next to its parent";
+const BAD_BINDING: &str = "formBindings must name published forms you can view, each for its own dataset, which you can edit";
+const MAX_TARGETS: usize = 50;
+const MAX_BINDINGS: usize = 200;
 const IMPORT_ONLY_VIA_ROUTE: &str = "config.import and config.live are set from a data source, not through this API";
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -67,7 +75,7 @@ const ASSET_COLUMNS: &str = "a.id, a.asset_type, a.title, a.description, a.tags,
     a.size_bytes, (a.storage_key IS NOT NULL) AS has_file,
     CASE WHEN a.extent IS NULL THEN NULL ELSE jsonb_build_array(ST_XMin(a.extent), ST_YMin(a.extent), ST_XMax(a.extent), ST_YMax(a.extent)) END AS extent,
     a.config,
-    CASE WHEN a.asset_type IN ('dataset', 'form') AND NOT a.config ? 'live'
+    CASE WHEN a.asset_type = 'dataset' AND NOT a.config ? 'live'
           AND (a.owner_id = $1 OR NOT EXISTS (SELECT 1 FROM asset_policies ap WHERE ap.asset_id = a.id))
          THEN (SELECT count(*) FROM features f WHERE f.asset_id = a.id AND NOT f.deleted) END AS feature_count";
 
@@ -226,11 +234,7 @@ pub async fn get(State(state): State<AppState>, MaybeAuth(p): MaybeAuth, Path(id
     let (head, perm) = acl::asset_with_permission(&state, p.as_ref(), id).await?;
     sqlx::query("UPDATE assets SET view_count = view_count + 1 WHERE id = $1").bind(id).execute(&state.db).await.ok();
     let mut asset = fetch_out(&state, p.as_ref().map(|p| p.user_id), id).await?;
-    if perm == Permission::Manage
-        && asset.feature_count.is_none()
-        && !head.live
-        && (head.asset_type == "dataset" || head.asset_type == "form")
-    {
+    if perm == Permission::Manage && asset.feature_count.is_none() && !head.live && head.asset_type == "dataset" {
         let (n,): (i64,) =
             sqlx::query_as("SELECT count(*) FROM features WHERE asset_id = $1 AND NOT deleted").bind(id).fetch_one(&state.db).await?;
         asset.feature_count = Some(n);
@@ -264,12 +268,18 @@ pub struct AssetIn {
     secrets: Option<serde_json::Map<String, Value>>,
 }
 
+/// The trimmed title.
+pub(crate) fn valid_title(title: &str) -> Result<&str> {
+    let t = title.trim();
+    if t.is_empty() || t.chars().count() > 200 {
+        return Err(AppError::bad("title must be 1-200 characters"));
+    }
+    Ok(t)
+}
+
 fn validate(b: &AssetIn, creating: bool) -> Result<()> {
     if let Some(t) = &b.title {
-        let t = t.trim();
-        if t.is_empty() || t.chars().count() > 200 {
-            return Err(AppError::bad("title must be 1-200 characters"));
-        }
+        valid_title(t)?;
     } else if creating {
         return Err(AppError::bad("title is required"));
     }
@@ -327,11 +337,72 @@ fn check_config_size(config: &Value) -> Result<()> {
     Ok(())
 }
 
-/// A field deployment points to a map its author can view. It grants nobody access to that map.
-/// One message for every reason, so it does not reveal whether an asset exists.
-async fn check_field_config(state: &AppState, p: &Principal, config: &Value) -> Result<()> {
-    let bad = || AppError::bad("mapId must be a map you can view");
-    let map = config.get("mapId").and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok()).ok_or_else(bad)?;
+/// A field deployment offers either a map its author can view (`mapId`) or datasets without a map
+/// (`targets`), and may replace the form of a dataset (`formBindings`: dataset id → form id). It
+/// grants nobody access to any of them. Only what differs from `stored` is checked, so a deployment
+/// stays editable after something in it was deleted.
+async fn check_field_config(state: &AppState, p: &Principal, config: &Value, stored: Option<&Value>) -> Result<()> {
+    let part = |key: &str| config.get(key).filter(|v| !v.is_null());
+    let changed = |key: &str| part(key) != stored.and_then(|s| s.get(key)).filter(|v| !v.is_null());
+    match (part("mapId"), part("targets")) {
+        (Some(_), Some(_)) => return Err(AppError::bad("use mapId or targets, not both")),
+        (map, None) if map.is_none() || changed("mapId") => check_map(state, p, map).await?,
+        (None, Some(targets)) if changed("targets") => check_targets(state, p, targets, stored.and_then(|s| s.get("targets"))).await?,
+        _ => {}
+    }
+    let Some(bindings) = part("formBindings").filter(|_| changed("formBindings")) else { return Ok(()) };
+    let bad = || AppError::bad(BAD_BINDING);
+    let bindings = bindings.as_object().filter(|b| b.len() <= MAX_BINDINGS).ok_or_else(bad)?;
+    for (dataset, form) in bindings {
+        if stored.is_some_and(|s| s["formBindings"].get(dataset) == Some(form)) {
+            continue;
+        }
+        let dataset = canonical_id(Some(dataset)).ok_or_else(bad)?;
+        let form = canonical_id(form.as_str()).ok_or_else(bad)?;
+        if !forms::can_collect(state, p, dataset).await? || !forms::is_published_for(state, p, form, dataset).await? {
+            return Err(bad());
+        }
+    }
+    Ok(())
+}
+
+/// Clients look ids up as text, so other spellings of a UUID are refused.
+fn canonical_id(s: Option<&str>) -> Option<Uuid> {
+    s.and_then(|s| Uuid::parse_str(s).ok().filter(|u| u.hyphenated().to_string() == s))
+}
+
+async fn check_targets(state: &AppState, p: &Principal, targets: &Value, stored: Option<&Value>) -> Result<()> {
+    let bad = || AppError::bad(BAD_TARGET);
+    let read = |v: &Value| -> Option<Vec<Uuid>> { v.as_array()?.iter().map(|t| canonical_id(t["datasetId"].as_str())).collect() };
+    let ids = read(targets).filter(|t| (1..=MAX_TARGETS).contains(&t.len())).ok_or_else(bad)?;
+    if ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len() {
+        return Err(bad());
+    }
+    let had = stored.and_then(read).unwrap_or_default();
+    for id in &ids {
+        if !had.contains(id) && !forms::can_collect(state, p, *id).await? {
+            return Err(bad());
+        }
+    }
+    // A table opened on its own leaves its key empty; where that is not allowed, its parent must be there.
+    let (orphans,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM asset_relations r JOIN assets a ON a.id = r.child_id,
+                               jsonb_array_elements(CASE WHEN jsonb_typeof(a.config->'schema') = 'array' THEN a.config->'schema' ELSE '[]' END) f
+                         WHERE r.child_id = ANY($1) AND r.parent_id <> ALL($1)
+                           AND f->>'name' = r.child_key AND f->'nullable' = 'false'::jsonb)",
+    )
+    .bind(&ids)
+    .fetch_one(&state.db)
+    .await?;
+    if orphans {
+        return Err(bad());
+    }
+    Ok(())
+}
+
+async fn check_map(state: &AppState, p: &Principal, map: Option<&Value>) -> Result<()> {
+    let bad = || AppError::bad(BAD_MAP);
+    let map = map.and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok()).ok_or_else(bad)?;
     match acl::require_permission(state, Some(p), map, Permission::View).await {
         Ok((head, _)) if head.asset_type == "map" => Ok(()),
         Ok(_) | Err(AppError::NotFound | AppError::Forbidden(_)) => Err(bad()),
@@ -354,6 +425,9 @@ pub async fn create(State(state): State<AppState>, Auth(p): Auth, meta: ReqMeta,
         return Err(AppError::Forbidden("not allowed to share at this level"));
     }
     let asset_type = b.asset_type.clone().unwrap_or_else(|| "dataset".into());
+    if asset_type == "form" {
+        return Err(AppError::bad(FORM_ONLY_VIA_ROUTE));
+    }
     let mut config = b.config.take().unwrap_or_else(|| json!({}));
     let secrets = b.secrets.take();
     if asset_type == "datasource" {
@@ -373,7 +447,7 @@ pub async fn create(State(state): State<AppState>, Auth(p): Auth, meta: ReqMeta,
         if access == Visibility::Public {
             return Err(AppError::bad(FIELD_NOT_PUBLIC));
         }
-        check_field_config(&state, &p, &config).await?;
+        check_field_config(&state, &p, &config, None).await?;
     }
     let inline = if asset_type == "dataset" { split_inline_data(&mut config) } else { None };
     check_config_size(&config)?;
@@ -469,8 +543,14 @@ pub async fn update(
     }
     if let (true, Some(c)) = (head.asset_type == "field", &b.config) {
         let (cur,): (Value,) = sqlx::query_as("SELECT config FROM assets WHERE id = $1").bind(id).fetch_one(&state.db).await?;
-        if c.get("mapId") != cur.get("mapId") {
-            check_field_config(&state, &p, c).await?;
+        check_field_config(&state, &p, c, Some(&cur)).await?;
+    }
+    if head.asset_type == "form" {
+        if b.config.is_some() {
+            return Err(AppError::bad(FORM_ONLY_VIA_ROUTE));
+        }
+        if b.access.as_deref() == Some("public") {
+            return Err(AppError::bad(FORM_NOT_PUBLIC));
         }
     }
 
@@ -878,8 +958,8 @@ pub async fn create_policy(
     Json(b): Json<PolicyIn>,
 ) -> Result<Json<PolicyOut>> {
     let (head, _) = acl::require_permission(&state, Some(&p), id, Permission::Manage).await?;
-    if head.asset_type != "dataset" && head.asset_type != "form" {
-        return Err(AppError::bad("policies apply to datasets and forms only"));
+    if head.asset_type != "dataset" {
+        return Err(AppError::bad("policies apply to datasets only"));
     }
     let name = b.name.trim();
     if name.is_empty() || name.len() > 100 {
@@ -966,7 +1046,7 @@ pub async fn effective_access(
         Err(e) => return Err(e),
     };
     let mut out = json!({ "permission": perm });
-    if head.asset_type == "dataset" || head.asset_type == "form" {
+    if head.asset_type == "dataset" {
         let (_, access) = acl::dataset_access(&state, subject.as_ref(), id).await?;
         out["can_read"] = json!(access.can_read());
         out["can_write"] = json!(access.can_write());

@@ -18,7 +18,7 @@ export const CATEGORY_MY_DATASETS = 'dataset saya'
 // Build a GeoDataset (empty, ready-to-fill) from a backend vector asset.
 export function userDatasetFromAsset(asset: PortalAsset): GeoDataset | null {
   const config = (asset.config ?? {}) as Record<string, unknown>
-  if (asset.type !== 'dataset' && asset.type !== 'form') return null
+  if (asset.type !== 'dataset') return null
   if (config.kind && config.kind !== 'vector') return null
 
   const geometryType = (config.geometry_type as GeoDataset['geometryType']) ?? 'Point'

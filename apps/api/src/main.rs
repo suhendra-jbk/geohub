@@ -8,6 +8,7 @@ mod datasource;
 mod error;
 mod fileexport;
 mod fileimport;
+mod forms;
 mod mfa;
 mod net;
 mod oidc;
