@@ -1,11 +1,13 @@
 # GeoHub — single-host stack (production-like).
-#   cp .env.example .env.local   # development: npm run infra:up (db + storage; API and web run on the host)
+#   cp .env.example .env.local   # development: npm run dev (docs/DEVELOPMENT.md)
 #   cp .env.example .env         # staging and production: with docker-compose.prod.yml (docs/DEPLOYMENT.md)
 #
 # Services: db (PostGIS) · storage (RustFS, S3-compatible) · api (Rust) · web (Caddy, static PWA)
-# api and web are internal: the HTTPS front door is the `proxy` service of docker-compose.prod.yml, which
-# staging and production use (docs/DEPLOYMENT.md). Storage is published here because browsers
-# upload/download with presigned URLs; behind the proxy it gets a host of its own instead.
+# Start order: db and storage healthy -> api healthy (migrations done) -> web.
+# All ports are published for development, and web passes the API paths on to api. In staging and production
+# docker-compose.prod.yml closes them again: only its HTTPS `proxy` is reachable (docs/DEPLOYMENT.md).
+# Storage is published because browsers upload/download with presigned URLs; behind the proxy it gets a
+# host of its own instead.
 
 name: geohub
 
@@ -42,8 +44,16 @@ services:
       RUSTFS_VOLUMES: /data
       RUSTFS_CONSOLE_ENABLE: "false"
       RUSTFS_OBS_LOGGER_LEVEL: warn
+      # The browser uploads from the web app's origin straight to the storage.
+      RUSTFS_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-5173}
     volumes:
       - objects:/data
+    # The API creates its bucket once, at start: storage must answer by then.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
     ports:
       - "${STORAGE_PORT:-9000}:9000"
 
@@ -66,7 +76,7 @@ services:
       db:
         condition: service_healthy
       storage:
-        condition: service_started
+        condition: service_healthy
     environment:
       APP_ENV: ${APP_ENV:-production}
       GEOHUB_ENV_LABEL: ${GEOHUB_ENV_LABEL:-}
@@ -128,6 +138,11 @@ services:
       tags: ["geohub/web:latest"]
     image: geohub/web:${APP_VERSION:-0.17.0}
     <<: *restart
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:8080"
 
 volumes:
   pgdata:
