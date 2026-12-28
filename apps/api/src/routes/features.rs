@@ -25,6 +25,7 @@ use uuid::Uuid;
 use crate::acl::{self, bind_all_as, row_predicate};
 use crate::audit::{self, Event};
 use crate::auth::{Auth, MaybeAuth, ReqMeta};
+use crate::datasource::live::{self, Want};
 use crate::error::{AppError, Result};
 use crate::routes::relations;
 use crate::state::AppState;
@@ -64,7 +65,7 @@ pub async fn read(
     Path(id): Path<Uuid>,
     Query(q): Query<ReadQuery>,
 ) -> Result<Response> {
-    let (_, access) = acl::dataset_access(&state, p.as_ref(), id).await?;
+    let (head, access) = acl::dataset_access(&state, p.as_ref(), id).await?;
     if !access.can_read() {
         return Ok(geojson_response(r#"{"type":"FeatureCollection","features":[]}"#.into()));
     }
@@ -92,24 +93,30 @@ pub async fn read(
         _ => return Err(AppError::bad("related and parent_fid go together")),
     };
     if let Some(t) = q.as_of.as_deref() {
+        if head.live {
+            return Err(AppError::bad("a dataset read from its source has no history"));
+        }
         let at = chrono::DateTime::parse_from_rfc3339(t)
             .map_err(|_| AppError::bad("as_of must be an RFC 3339 timestamp"))?
             .with_timezone(&chrono::Utc);
         return read_as_of(&state, p.as_ref(), id, &access, at, limit, bbox.as_ref()).await;
     }
 
-    // $1 asset, $2 fields, $3 limit, $4..$7 bbox, $8 key, $9 parent fid, then policy binds.
+    // $1 asset, $2 fields, $3 limit, $4..$7 bbox, $8 key, $9 parent fid, then policy binds, then live rows.
     let pred = row_predicate(&access.read_rows, p.as_ref(), "f.props", "f.geom", 10);
+    let want = bbox.as_ref().map_or(Want::All, |v| Want::Bbox([v[0], v[1], v[2], v[3]]));
+    let rows = live::rows(&state, &head, want).await?;
     let sql = format!(
         "SELECT jsonb_build_object('type', 'FeatureCollection', 'features', COALESCE(jsonb_agg(x.feat), '[]'::jsonb))::text
            FROM (SELECT jsonb_build_object('type', 'Feature', 'id', f.id, 'version', f.version,
                                            'geometry', ST_AsGeoJSON(f.geom, 7)::jsonb, 'properties', {props}) AS feat
-                   FROM features f
+                   FROM {table} f
                   WHERE f.asset_id = $1 AND NOT f.deleted
                     AND ($4::float8 IS NULL OR f.geom && ST_MakeEnvelope($4, $5, $6, $7, 4326))
                     AND ($8::text IS NULL OR f.props ->> $8 = $9::text)
                     AND {pred}
                   ORDER BY f.seq LIMIT $3) x",
+        table = rows.table(10 + pred.binds.len()),
         props = masked_props(2),
         pred = pred.sql
     );
@@ -125,7 +132,7 @@ pub async fn read(
         .bind(b.map(|v| v[3]))
         .bind(&related_key)
         .bind(q_parent.map(|u| u.to_string()));
-    let (body,) = bind_all_as(q, &pred.binds).fetch_one(&state.db).await?;
+    let (body,) = rows.bind(bind_all_as(q, &pred.binds)).fetch_one(&state.db).await?;
     Ok(geojson_response(body))
 }
 
@@ -280,6 +287,10 @@ pub struct PullQuery {
 
 pub async fn pull(State(state): State<AppState>, Auth(p): Auth, Path(id): Path<Uuid>, Query(q): Query<PullQuery>) -> Result<Response> {
     let (head, access) = acl::dataset_access(&state, Some(&p), id).await?;
+    // Its rows have no versions to sync. As a missing dataset, Field leaves this layer out and syncs the others.
+    if head.live {
+        return Err(AppError::NotFound);
+    }
     let since = q.since.unwrap_or(0).max(0);
     let limit = q.limit.unwrap_or(5_000).clamp(1, 20_000);
     let pred = row_predicate(&access.read_rows, Some(&p), "f.props", "f.geom", 5);

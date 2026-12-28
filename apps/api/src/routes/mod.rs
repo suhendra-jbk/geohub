@@ -12,6 +12,7 @@ pub mod folders;
 pub mod health;
 pub mod history;
 pub mod imports;
+pub mod live;
 pub mod mfa;
 pub mod ogc;
 pub mod ogc_features;
@@ -141,6 +142,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/assets/{id}/datasource/describe", get(datasources::describe))
         .route("/api/assets/{id}/datasource/preview", get(datasources::preview))
         .route("/api/assets/{id}/datasource/import", post(imports::create))
+        .route("/api/assets/{id}/datasource/live", post(live::create))
+        .route("/api/assets/{id}/live", get(live::status))
         .route("/api/assets/{id}/refresh", post(imports::refresh))
         .route("/api/assets/{id}/import-runs", get(imports::runs))
         .route("/api/assets/{id}/import", put(imports::update))

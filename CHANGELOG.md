@@ -7,12 +7,14 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 ### Added
 - App Builder: the order of the widgets on a phone can be set with up and down buttons in the app settings.
 - App Builder: widgets can be searched, and selected with the keyboard. The top bar says whether the app is saved.
+- Databases and external services: *Import as dataset* is back. The dataset is view-only and read directly from the source each time it is opened, so it needs no key and nothing is copied. Its geometry is found automatically, or chosen from a GeoJSON column, longitude/latitude columns, or WKT or WKB text; without any, the dataset is a table.
 
 ### Changed
 - App Builder: new editor. The widget and settings panels close, and float over the canvas below 1100px, so apps can be edited on a tablet or phone. Settings are in sections that fold, and the page without apps shows the templates.
 - App Builder: charts have new colors that start with emerald, also in saved apps. Colors set by hand stay. In a new *Operations Dashboard* the donut chart has a legend.
 
 ### Fixed
+- Databases: the preview of a table with an empty value in the column it is sorted by no longer stops the API (PostgreSQL and MySQL).
 - App Builder: years are shown as `2022` instead of `2,022` in the table, details, list and search widgets, like in the rest of GeoHub.
 - App Builder: after *Duplicate*, the copy is selected. The original stayed selected, so the *Delete* key removed it instead of the copy.
 - App Builder: an app is no longer marked as unsaved when the grid only closes a gap by itself, for example when the phone layout is opened.

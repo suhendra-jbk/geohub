@@ -1,5 +1,6 @@
 //! Data sources: connections to external databases and services whose
-//! resources are imported into read-only GeoHub datasets.
+//! resources become view-only GeoHub datasets: read live ([`live`]), or copied
+//! on a schedule ([`sync`]).
 //!
 //! A data source is an asset (`type = "datasource"`) whose `config` is
 //! `{ kind, settings }`. Credentials never live in `config`; they are sealed
@@ -14,8 +15,10 @@ use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
 pub mod arcgis;
+pub mod derive;
 pub mod geom;
 pub mod http;
+pub mod live;
 pub mod mssql;
 pub mod mysql;
 pub mod postgres;
@@ -203,6 +206,14 @@ impl From<crate::net::NetError> for ConnectorError {
             crate::net::NetError::Resolve => ConnectorError::Network("could not resolve host".into()),
         }
     }
+}
+
+/// A column to order rows by when no key is needed: a key when there is one, else a column of
+/// a type that every database can sort (not `json`, `xml`, or the `text` of SQL Server).
+pub fn order_field(info: &ResourceInfo) -> Option<String> {
+    let plain = |f: &&FieldInfo| f.data_type != "text" || f.source_type.to_ascii_lowercase().contains("char");
+    let field = info.fields.iter().find(plain).or(info.fields.first());
+    info.key_candidates.first().or(field.map(|f| &f.name)).cloned()
 }
 
 /// Result of the first-page key check (`FetchOpts::check_keys`).

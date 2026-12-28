@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw, Unlink } from 'lucide-react'
 import {
@@ -13,9 +13,17 @@ import {
 import type { PortalAsset } from '../../types/portal'
 import { tx } from '../../i18n'
 import { confirmDialog, errorDialog } from '../dialogs'
-import { scheduleLabel } from './ImportDialog'
 import { Pager, usePages } from '../ui'
 import './datasource.css'
+
+const scheduleLabel = (s: ImportSchedule): string =>
+  ({
+    manual: tx('Manual', 'Manual'),
+    '15m': tx('Tiap 15 menit', 'Every 15 minutes'),
+    '1h': tx('Tiap jam', 'Hourly'),
+    '6h': tx('Tiap 6 jam', 'Every 6 hours'),
+    '24h': tx('Harian', 'Daily')
+  })[s]
 
 /** Settings → Impor: source, schedule, run history, refresh and detach. */
 export function ImportPanel({ asset, onChanged }: { asset: PortalAsset; onChanged: () => void }) {
@@ -42,6 +50,12 @@ export function ImportPanel({ asset, onChanged }: { asset: PortalAsset; onChange
     const t = setInterval(() => void load(), 2000)
     return () => clearInterval(t)
   }, [active, load])
+  // A finished run changed the feature count and the extent shown on this page.
+  const wasActive = useRef(false)
+  useEffect(() => {
+    if (wasActive.current && !active) onChanged()
+    wasActive.current = Boolean(active)
+  }, [active, onChanged])
 
   const refresh = async () => {
     try {

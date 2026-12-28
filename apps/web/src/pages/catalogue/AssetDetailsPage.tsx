@@ -97,7 +97,8 @@ import { RelatedRecordsPanel } from '../../components/asset/RelatedRecordsPanel'
 import { RasterPanel } from '../../components/asset/RasterPanel'
 import { DataSourceView } from '../../components/datasource/ResourceBrowser'
 import { ImportPanel } from '../../components/datasource/ImportPanel'
-import { isImported } from '../../services/api'
+import { LivePanel } from '../../components/datasource/LivePanel'
+import { isImported, isLiveDataset } from '../../services/api'
 import { confirmDialog, errorDialog } from '../../components/dialogs'
 import { previewKind } from '../../lib/assetPreview'
 import '../../styles/asset-details.css'
@@ -247,6 +248,18 @@ export function AssetDetailsPage() {
           <div className="ad-hero-kicker">
             <span>{t('typeLabel.' + assetFacet(asset))}</span>
             <AccessBadge access={asset.access} label={t('access.' + asset.access)} />
+            {isLiveDataset(asset) && (
+              <span
+                className="ui-badge ad-import-badge"
+                title={tx(
+                  'Hanya-baca; datanya dibaca langsung dari sumber data',
+                  'View-only; its data is read directly from the data source'
+                )}
+              >
+                <Plug size={12} strokeWidth={2} />{' '}
+                {tx('Langsung dari sumber data', 'Live from a data source')}
+              </span>
+            )}
             {isImported(asset) && (
               <Link
                 className="ui-badge ad-import-badge"
@@ -752,11 +765,13 @@ function DataView({
         <FeatureTable
           asset={asset}
           relations={relations}
-          canEdit={(asset.permission === 'edit' || manage) && !isImported(asset)}
+          canEdit={
+            (asset.permission === 'edit' || manage) && !isImported(asset) && !isLiveDataset(asset)
+          }
         />
       ) : manage ? (
         <section className="ad-card ad-pad">
-          {isImported(asset) && (
+          {(isImported(asset) || isLiveDataset(asset)) && (
             <p className="gh-muted small">
               {tx(
                 'Nama dan tipe kolom mengikuti sumber data; hanya alias, urutan, deskripsi dan domain yang bisa diubah.',
@@ -1134,7 +1149,15 @@ function FieldList({ asset }: { asset: PortalAsset }) {
 // ---------------------------------------------------------------- settings
 
 type Section =
-  'general' | 'import' | 'sharing' | 'security' | 'relations' | 'conflicts' | 'file' | 'danger'
+  | 'general'
+  | 'import'
+  | 'live'
+  | 'sharing'
+  | 'security'
+  | 'relations'
+  | 'conflicts'
+  | 'file'
+  | 'danger'
 
 function SettingsView(props: {
   asset: PortalAsset
@@ -1191,6 +1214,12 @@ function SettingsView(props: {
   const sections: { id: Section; label: string; icon: typeof Info; show: boolean }[] = [
     { id: 'general', label: tx('Umum', 'General'), icon: FileText, show: true },
     { id: 'import', label: tx('Impor', 'Import'), icon: RefreshCw, show: isImported(asset) },
+    {
+      id: 'live',
+      label: tx('Sumber data', 'Data source'),
+      icon: Plug,
+      show: manage && isLiveDataset(asset)
+    },
     { id: 'sharing', label: tx('Berbagi', 'Sharing'), icon: Share2, show: manage },
     {
       id: 'security',
@@ -1202,7 +1231,7 @@ function SettingsView(props: {
       id: 'relations',
       label: tx('Relasi', 'Relations'),
       icon: Link2,
-      show: manage && asset.type === 'dataset'
+      show: manage && asset.type === 'dataset' && !isLiveDataset(asset)
     },
     {
       id: 'conflicts',
@@ -1345,6 +1374,7 @@ function SettingsView(props: {
           {active === 'import' && (
             <ImportPanel asset={asset} onChanged={() => void props.onChanged()} />
           )}
+          {active === 'live' && <LivePanel asset={asset} />}
           {active === 'conflicts' && <ConflictsPanel asset={asset} onCount={setOpenConflicts} />}
           {active === 'security' && (
             <>

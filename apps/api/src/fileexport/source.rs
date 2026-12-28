@@ -11,10 +11,10 @@ use geohub_policy::{DataAccess, FieldScope, Principal};
 use serde_json::{json, Map, Value};
 use sqlx::{Postgres, Transaction};
 use tokio::io::{AsyncWrite, AsyncWriteExt, BufWriter};
-use uuid::Uuid;
 
 use super::Format;
 use crate::acl::{bind_all_as, row_predicate, AssetHead};
+use crate::datasource::live::FeatureRows;
 use crate::error::Result;
 use crate::routes::features::masked_props;
 use crate::routes::schema::{read_schema, Domain};
@@ -80,6 +80,7 @@ impl KeyStats {
 pub async fn profile(
     tx: &mut Transaction<'_, Postgres>,
     asset: &AssetHead,
+    rows: &FeatureRows,
     access: &DataAccess,
     p: &Principal,
     format: Format,
@@ -93,13 +94,14 @@ pub async fn profile(
         "SELECT c, ST_XMin(b), ST_YMin(b), ST_XMax(b), ST_YMax(b), kinds
            FROM (SELECT count(*) AS c, ST_Extent(f.geom) AS b,
                         array_agg(DISTINCT GeometryType(f.geom)) FILTER (WHERE f.geom IS NOT NULL) AS kinds
-                   FROM features f
+                   FROM {table} f
                   WHERE f.asset_id = $1 AND NOT f.deleted AND {pred}) x",
+        table = rows.table(2 + pred.binds.len()),
         pred = pred.sql
     );
     type Head = (i64, Option<f64>, Option<f64>, Option<f64>, Option<f64>, Option<Vec<String>>);
     let q = sqlx::query_as::<_, Head>(sqlx::AssertSqlSafe(sql)).bind(asset.id);
-    let (count, x0, y0, x1, y1, kinds) = bind_all_as(q, &pred.binds).fetch_one(&mut **tx).await?;
+    let (count, x0, y0, x1, y1, kinds) = rows.bind(bind_all_as(q, &pred.binds)).fetch_one(&mut **tx).await?;
     let bbox = match (x0, y0, x1, y1) {
         (Some(a), Some(b), Some(c), Some(d)) => json!([a, b, c, d]),
         _ => Value::Null,
@@ -119,15 +121,16 @@ pub async fn profile(
                 max(trunc(e.v::numeric)) FILTER (WHERE jsonb_typeof(e.v) = 'number')::text AS max_int,
                 count(*) FILTER (WHERE jsonb_typeof(e.v) = 'boolean') AS n_bool,
                 count(*) FILTER (WHERE jsonb_typeof(e.v) = 'string' AND (e.v #>> '{{}}') ~ '^\\d{{4}}-\\d{{2}}-\\d{{2}}') AS n_date
-           FROM features f, jsonb_each({props}) e(k, v)
+           FROM {table} f, jsonb_each({props}) e(k, v)
           WHERE f.asset_id = $1 AND NOT f.deleted AND jsonb_typeof(e.v) <> 'null' AND {pred}
           GROUP BY e.k",
+        table = rows.table(3 + pred.binds.len()),
         props = masked_props(2),
         pred = pred.sql
     );
     let q = sqlx::query_as::<_, KeyStats>(sqlx::AssertSqlSafe(sql)).bind(asset.id).bind(&fields_list);
     let stats: HashMap<String, KeyStats> =
-        bind_all_as(q, &pred.binds).fetch_all(&mut **tx).await?.into_iter().map(|s| (s.key.clone(), s)).collect();
+        rows.bind(bind_all_as(q, &pred.binds)).fetch_all(&mut **tx).await?.into_iter().map(|s| (s.key.clone(), s)).collect();
 
     let display = format.uses_display_values();
     let mut fields = Vec::new();
@@ -227,7 +230,7 @@ fn declared_geometry(t: &str) -> Option<String> {
 /// many features were written. `on_progress` gets the running count after each page.
 pub async fn stream(
     tx: &mut Transaction<'_, Postgres>,
-    asset_id: Uuid,
+    source: &FeatureRows,
     access: &DataAccess,
     p: &Principal,
     schema: &ExportSchema,
@@ -253,9 +256,10 @@ pub async fn stream(
     let pred = row_predicate(&access.read_rows, Some(p), "f.props", "f.geom", 5);
     let sql = format!(
         "SELECT f.seq, ST_AsGeoJSON(ST_Force2D(f.geom))::jsonb, {props}
-           FROM features f
+           FROM {table} f
           WHERE f.asset_id = $1 AND NOT f.deleted AND f.seq > $3 AND {pred}
           ORDER BY f.seq LIMIT $4",
+        table = source.table(5 + pred.binds.len()),
         props = masked_props(2),
         pred = pred.sql
     );
@@ -264,11 +268,11 @@ pub async fn stream(
     let mut written = 0u64;
     loop {
         let q = sqlx::query_as::<_, (i64, Option<Value>, Value)>(sqlx::AssertSqlSafe(sql.as_str()))
-            .bind(asset_id)
+            .bind(source.asset_id)
             .bind(&fields_list)
             .bind(last)
             .bind(PAGE);
-        let rows = bind_all_as(q, &pred.binds).fetch_all(&mut **tx).await?;
+        let rows = source.bind(bind_all_as(q, &pred.binds)).fetch_all(&mut **tx).await?;
         let Some((seq, _, _)) = rows.last() else { break };
         last = *seq;
         let full = rows.len() as i64 == PAGE;
@@ -325,6 +329,7 @@ mod tests {
     use super::*;
     use geohub_policy::{Credential, Filter, Operand, Permission, Role, RowScope};
     use sqlx::PgPool;
+    use uuid::Uuid;
 
     struct Fixture {
         db: PgPool,
@@ -367,6 +372,7 @@ mod tests {
                     size_bytes: 0,
                     content_type: None,
                     imported: false,
+                    live: false,
                 },
             };
             for (wkt, props) in features {
@@ -407,9 +413,9 @@ mod tests {
         async fn export(&self, access: &DataAccess, format: Format) -> (ExportSchema, Vec<Value>) {
             let p = self.principal();
             let mut tx = self.snapshot().await;
-            let schema = profile(&mut tx, &self.asset, access, &p, format).await.unwrap();
+            let schema = profile(&mut tx, &self.asset, &FeatureRows::stored(self.asset.id), access, &p, format).await.unwrap();
             let mut out = Vec::new();
-            let n = stream(&mut tx, self.asset.id, access, &p, &schema, &mut out, |_| {}).await.unwrap();
+            let n = stream(&mut tx, &FeatureRows::stored(self.asset.id), access, &p, &schema, &mut out, |_| {}).await.unwrap();
             let lines: Vec<Value> =
                 out.split(|&b| b == b'\n').filter(|l| !l.is_empty()).map(|l| serde_json::from_slice(l).unwrap()).collect();
             assert_eq!(lines.len() as u64, n + 1, "a schema line, then one line per feature");
@@ -575,11 +581,11 @@ mod tests {
         };
         let p = f.principal();
         let mut tx = f.snapshot().await;
-        let schema = profile(&mut tx, &f.asset, &all(), &p, Format::Gpkg).await.unwrap();
+        let schema = profile(&mut tx, &f.asset, &FeatureRows::stored(f.asset.id), &all(), &p, Format::Gpkg).await.unwrap();
         // Committed on another connection after the profile: invisible to this transaction.
         f.insert(Some("POINT(107 -6)"), json!({"nama": "terlambat"})).await;
         let mut out = Vec::new();
-        let n = stream(&mut tx, f.asset.id, &all(), &p, &schema, &mut out, |_| {}).await.unwrap();
+        let n = stream(&mut tx, &FeatureRows::stored(f.asset.id), &all(), &p, &schema, &mut out, |_| {}).await.unwrap();
         assert_eq!(n, 1);
         assert_eq!(schema.profile["count"], 1);
         drop(tx);

@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::acl;
 use crate::audit::{self, Event};
 use crate::auth::{Auth, ReqMeta};
+use crate::datasource::live::{self, Want};
 use crate::error::{AppError, Result};
 use crate::state::AppState;
 
@@ -131,13 +132,13 @@ pub(crate) fn read_schema(config: &Value) -> Vec<FieldDef> {
         .unwrap_or_default()
 }
 
-async fn require_dataset(state: &AppState, p: &geohub_policy::Principal, id: Uuid) -> Result<Value> {
+async fn require_dataset(state: &AppState, p: &geohub_policy::Principal, id: Uuid) -> Result<(acl::AssetHead, Value)> {
     let (head, _) = acl::require_permission(state, Some(p), id, Permission::Manage).await?;
     if head.asset_type != "dataset" && head.asset_type != "form" {
         return Err(AppError::bad("schemas apply to datasets and forms only"));
     }
     let (config,): (Value,) = sqlx::query_as("SELECT config FROM assets WHERE id = $1").bind(id).fetch_one(&state.db).await?;
-    Ok(config)
+    Ok((head, config))
 }
 
 async fn load_policies(db: impl sqlx::PgExecutor<'_>, id: Uuid) -> Result<Vec<(Uuid, String, PolicyRule)>> {
@@ -147,7 +148,13 @@ async fn load_policies(db: impl sqlx::PgExecutor<'_>, id: Uuid) -> Result<Vec<(U
 }
 
 pub async fn get(State(state): State<AppState>, Auth(p): Auth, Path(id): Path<Uuid>) -> Result<Json<SchemaOut>> {
-    let config = require_dataset(&state, &p, id).await?;
+    let (head, config) = require_dataset(&state, &p, id).await?;
+    let source = live::rows(&state, &head, Want::All).await?;
+    // Live rows are parsed once for all parts of the query; the stored ones have their index.
+    let (with, table) = match source.is_live() {
+        true => (format!("WITH live AS MATERIALIZED (SELECT * FROM {} f)", source.table(2)), "live"),
+        false => (String::new(), "features"),
+    };
     let fields = read_schema(&config);
 
     #[derive(sqlx::FromRow)]
@@ -158,30 +165,28 @@ pub async fn get(State(state): State<AppState>, Auth(p): Auth, Path(id): Path<Uu
         types: Value,
         sample: Value,
     }
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT e.key,
+    let sql = format!(
+        "{with} SELECT e.key,
                 count(*) FILTER (WHERE jsonb_typeof(e.value) <> 'null') AS non_null,
                 count(DISTINCT e.value) FILTER (WHERE jsonb_typeof(e.value) <> 'null') AS distinct,
                 COALESCE((SELECT jsonb_object_agg(t, n) FROM (
                     SELECT jsonb_typeof(e2.value) AS t, count(*) AS n
-                      FROM features f2, jsonb_each(f2.props) e2
+                      FROM {table} f2, jsonb_each(f2.props) e2
                      WHERE f2.asset_id = $1 AND NOT f2.deleted AND e2.key = e.key AND jsonb_typeof(e2.value) <> 'null'
-                     GROUP BY 1) tt), '{}'::jsonb) AS types,
+                     GROUP BY 1) tt), '{{}}'::jsonb) AS types,
                 COALESCE((SELECT jsonb_agg(v) FROM (
                     SELECT DISTINCT e3.value AS v
-                      FROM features f3, jsonb_each(f3.props) e3
+                      FROM {table} f3, jsonb_each(f3.props) e3
                      WHERE f3.asset_id = $1 AND NOT f3.deleted AND e3.key = e.key AND jsonb_typeof(e3.value) <> 'null'
                      LIMIT 50) ss), '[]'::jsonb) AS sample
-           FROM features f, jsonb_each(f.props) e
+           FROM {table} f, jsonb_each(f.props) e
           WHERE f.asset_id = $1 AND NOT f.deleted
           GROUP BY e.key
-          ORDER BY e.key",
-    )
-    .bind(id)
-    .fetch_all(&state.db)
-    .await?;
-    let (feature_count,): (i64,) =
-        sqlx::query_as("SELECT count(*) FROM features WHERE asset_id = $1 AND NOT deleted").bind(id).fetch_one(&state.db).await?;
+          ORDER BY e.key"
+    );
+    let rows: Vec<Row> = source.bind(sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(id)).fetch_all(&state.db).await?;
+    let sql = format!("SELECT count(*) FROM {} f WHERE f.asset_id = $1 AND NOT f.deleted", source.table(2));
+    let (feature_count,): (i64,) = source.bind(sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(id)).fetch_one(&state.db).await?;
 
     let known: HashSet<&str> = fields.iter().map(|f| f.name.as_str()).collect();
     let unregistered = rows.iter().map(|r| r.key.clone()).filter(|k| !known.contains(k.as_str()) && !k.starts_with("__")).collect();
@@ -308,13 +313,13 @@ pub async fn put(
     Path(id): Path<Uuid>,
     Json(mut b): Json<SchemaIn>,
 ) -> Result<Json<SchemaOut>> {
-    let config = require_dataset(&state, &p, id).await?;
+    let (_, config) = require_dataset(&state, &p, id).await?;
     let old = read_schema(&config);
     let old_by_name: HashMap<&str, &FieldDef> = old.iter().map(|f| (f.name.as_str(), f)).collect();
 
     // Imported datasets mirror their source: names, types and nullability are
     // fixed; display metadata (alias, order, description, domain) may change.
-    if config.get("import").is_some() {
+    if config.get("import").is_some() || config.get("live").is_some() {
         let shape = |fs: &[FieldDef]| -> Vec<(String, String, bool)> {
             let mut v: Vec<_> = fs.iter().map(|f| (f.name.clone(), f.data_type.clone(), f.nullable)).collect();
             v.sort();

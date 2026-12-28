@@ -216,11 +216,12 @@ async fn execute(state: &AppState, job: &Job, progress: &AtomicU64) -> Result<Ou
     if !access.can_read() {
         return Err(AppError::NotFound);
     }
+    let rows = crate::datasource::live::rows(state, &head, crate::datasource::live::Want::All).await?;
     let mut tx = state.db.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").execute(&mut *tx).await?;
     // The download check compares against what this snapshot saw.
     let fp = fingerprint(&mut *tx, job.asset_id).await?;
-    let schema = source::profile(&mut tx, &head, &access, &job.actor, job.format).await?;
+    let schema = source::profile(&mut tx, &head, &rows, &access, &job.actor, job.format).await?;
     let total = schema.profile["count"].as_u64().unwrap_or(0);
     sqlx::query("UPDATE file_exports SET fingerprint = $2, progress_total = $3 WHERE id = $1")
         .bind(job.id)
@@ -246,10 +247,10 @@ async fn execute(state: &AppState, job: &Job, progress: &AtomicU64) -> Result<Ou
         args.push(format!("--t-srs={}", job.crs));
     }
     let timeout = Duration::from_secs(state.config.import_timeout_secs);
-    let (asset_id, actor) = (job.asset_id, &job.actor);
-    let (access, schema_ref, tx_ref) = (&access, &schema, &mut tx);
+    let actor = &job.actor;
+    let (rows, access, schema_ref, tx_ref) = (&rows, &access, &schema, &mut tx);
     let summary = runner::run_with_input(&state.config, &args, timeout, &dir, move |stdin| async move {
-        source::stream(tx_ref, asset_id, access, actor, schema_ref, stdin, |n| progress.store(n, Ordering::Relaxed)).await.map(|_| ())
+        source::stream(tx_ref, rows, access, actor, schema_ref, stdin, |n| progress.store(n, Ordering::Relaxed)).await.map(|_| ())
     })
     .await?;
     tx.rollback().await.ok();

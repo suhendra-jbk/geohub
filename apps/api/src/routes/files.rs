@@ -180,6 +180,9 @@ pub async fn list_attachments(
     MaybeAuth(p): MaybeAuth,
     Path((id, fid)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<Vec<AttachmentOut>>> {
+    if acl::asset_with_permission(&state, p.as_ref(), id).await?.0.live {
+        return Ok(Json(Vec::new())); // view-only from the start: nothing was ever attached
+    }
     feature_in_scope(&state, p.as_ref(), id, fid, false).await?;
     let rows = sqlx::query_as(
         "SELECT id, feature_id, filename, content_type, size_bytes, status, created_at FROM attachments

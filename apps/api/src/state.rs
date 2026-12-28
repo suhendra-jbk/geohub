@@ -20,6 +20,8 @@ pub struct Inner {
     pub started_at: std::time::Instant,
     /// `None` when data sources are disabled (production without a secrets key).
     pub secrets: Option<SecretBox>,
+    /// Rows of live datasets, for a short time.
+    pub live: crate::datasource::live::Cache,
     /// Wakes the import scheduler when a run is queued.
     pub import_notify: tokio::sync::Notify,
     /// Running file import jobs (`geohub-ingest` children), apart from data source imports.
@@ -50,6 +52,7 @@ impl Inner {
             datasource_limiter: RateLimiter::new(20, Duration::from_secs(60)),
             started_at: std::time::Instant::now(),
             secrets,
+            live: Default::default(),
             import_notify: tokio::sync::Notify::new(),
             ingest_permits,
             oidc_cache: Default::default(),

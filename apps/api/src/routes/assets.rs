@@ -21,7 +21,7 @@ use crate::state::AppState;
 pub const ASSET_TYPES: &[&str] = &["map", "dataset", "service", "tile", "file", "app", "form", "datasource", "raster", "field"];
 const MAX_CONFIG_BYTES: usize = 1024 * 1024;
 const FIELD_NOT_PUBLIC: &str = "a field deployment cannot be public: GeoHub Field needs a sign-in";
-const IMPORT_ONLY_VIA_ROUTE: &str = "config.import is set by importing from a data source, not through this API";
+const IMPORT_ONLY_VIA_ROUTE: &str = "config.import and config.live are set from a data source, not through this API";
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct AssetOut {
@@ -46,7 +46,7 @@ pub struct AssetOut {
     pub has_file: bool,
     pub extent: Option<Value>,
     pub config: Value,
-    /// Total rows; omitted when row policies restrict the caller (would leak hidden row counts).
+    /// Total rows; omitted for a live dataset (counting would read its source), and when row policies restrict the caller (would leak hidden row counts).
     pub feature_count: Option<i64>,
     /// For a table: the parent datasets (of its relations) the caller can view.
     #[sqlx(skip)]
@@ -67,7 +67,7 @@ const ASSET_COLUMNS: &str = "a.id, a.asset_type, a.title, a.description, a.tags,
     a.size_bytes, (a.storage_key IS NOT NULL) AS has_file,
     CASE WHEN a.extent IS NULL THEN NULL ELSE jsonb_build_array(ST_XMin(a.extent), ST_YMin(a.extent), ST_XMax(a.extent), ST_YMax(a.extent)) END AS extent,
     a.config,
-    CASE WHEN a.asset_type IN ('dataset', 'form')
+    CASE WHEN a.asset_type IN ('dataset', 'form') AND NOT a.config ? 'live'
           AND (a.owner_id = $1 OR NOT EXISTS (SELECT 1 FROM asset_policies ap WHERE ap.asset_id = a.id))
          THEN (SELECT count(*) FROM features f WHERE f.asset_id = a.id AND NOT f.deleted) END AS feature_count";
 
@@ -223,7 +223,11 @@ pub async fn get(State(state): State<AppState>, MaybeAuth(p): MaybeAuth, Path(id
     let (head, perm) = acl::asset_with_permission(&state, p.as_ref(), id).await?;
     sqlx::query("UPDATE assets SET view_count = view_count + 1 WHERE id = $1").bind(id).execute(&state.db).await.ok();
     let mut asset = fetch_out(&state, p.as_ref().map(|p| p.user_id), id).await?;
-    if perm == Permission::Manage && asset.feature_count.is_none() && (head.asset_type == "dataset" || head.asset_type == "form") {
+    if perm == Permission::Manage
+        && asset.feature_count.is_none()
+        && !head.live
+        && (head.asset_type == "dataset" || head.asset_type == "form")
+    {
         let (n,): (i64,) =
             sqlx::query_as("SELECT count(*) FROM features WHERE asset_id = $1 AND NOT deleted").bind(id).fetch_one(&state.db).await?;
         asset.feature_count = Some(n);
@@ -348,7 +352,7 @@ pub async fn create(State(state): State<AppState>, Auth(p): Auth, meta: ReqMeta,
     } else if secrets.is_some() {
         return Err(AppError::bad("secrets are only accepted for data sources"));
     }
-    if config.get("import").is_some() {
+    if config.get("import").is_some() || config.get("live").is_some() {
         return Err(AppError::bad(IMPORT_ONLY_VIA_ROUTE));
     }
     if asset_type == "field" {
@@ -456,20 +460,26 @@ pub async fn update(
         }
     }
 
-    // `config.import` is owned by the import routes: carried over as stored,
+    // `config.import` and `config.live` are owned by the data source routes: carried over as stored,
     // never set, changed or dropped here; an imported dataset also keeps its
     // geometry type and field names/types (they mirror the source).
     if head.asset_type == "dataset" && b.config.is_some() {
         let (cur,): (Value,) = sqlx::query_as("SELECT config FROM assets WHERE id = $1").bind(id).fetch_one(&state.db).await?;
         if let Some(c) = b.config.as_mut().and_then(Value::as_object_mut) {
-            match cur.get("import") {
-                None if c.contains_key("import") => return Err(AppError::bad(IMPORT_ONLY_VIA_ROUTE)),
+            // A dataset has at most one of the two.
+            let link = if cur.get("live").is_some() { "live" } else { "import" };
+            let other = if link == "live" { "import" } else { "live" };
+            if c.contains_key(other) {
+                return Err(AppError::bad(IMPORT_ONLY_VIA_ROUTE));
+            }
+            match cur.get(link) {
+                None if c.contains_key(link) => return Err(AppError::bad(IMPORT_ONLY_VIA_ROUTE)),
                 None => {}
                 Some(stored) => {
-                    if c.get("import").is_some_and(|i| i != stored) {
-                        return Err(AppError::bad("import settings change through PUT /api/assets/{id}/import"));
+                    if c.get(link).is_some_and(|i| i != stored) {
+                        return Err(AppError::bad("the link to the data source does not change through this API"));
                     }
-                    c.insert("import".into(), stored.clone());
+                    c.insert(link.into(), stored.clone());
                     for k in ["geometry_type", "schema"] {
                         c.entry(k).or_insert_with(|| cur.get(k).cloned().unwrap_or(Value::Null));
                     }
