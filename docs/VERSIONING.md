@@ -16,12 +16,11 @@ While the major version is 0, a minor version may change an API or require a man
 
 | Place | Role |
 |---|---|
-| `Cargo.toml` → `[workspace.package] version` | API version (`env!("CARGO_PKG_VERSION")`), reported by `GET /api/health` |
-| `apps/web/package.json` → `version` | Web version (`apps/web/src/config/version.ts`), shown in the footer and in the settings of GeoHub Field, and saved in map configs. The dev server adds the distance to the last tag, from git at start: `0.14.0+5.g1a1e4e9` is 5 commits later. Released images and saved maps carry the plain version |
+| `Cargo.toml` → `[workspace.package] version` | API version (`env!("CARGO_PKG_VERSION")`), reported by `GET /api/health`; with `APP_ENV=development` it reports `dev` |
+| `apps/web/package.json` → `version` | Web version (`apps/web/src/config/version.ts`), shown in the footer and in the settings of GeoHub Field (`dev` on the dev server), and saved in map configs. Saved maps carry the version in development too |
 | Git tag `vX.Y.Z` on `main` | The release itself |
-| `docker-compose.yml` → default of `APP_VERSION` | Tag of the `geohub/api` and `geohub/web` images (also tagged `latest`) and their `org.opencontainers.image.version` label; `scripts/bump-version.sh` sets it and the Release workflow checks it |
 | `ghcr.io/<owner>/geohub-api`, `geohub-web` | Published by the Release workflow with the same version tag and `latest`; `docker-compose.prod.yml` pulls them |
-| `APP_VERSION` (env / compose build arg) | Optional override for both images and the image tags |
+| `APP_VERSION` (env / compose build arg) | The released version that `docker-compose.prod.yml` runs; as a build argument, an override of the version shown by the web app |
 
 CI fails when the Cargo and web versions differ.
 

@@ -1,7 +1,7 @@
 import { LogOut } from 'lucide-react'
 import { useAuth } from '../../auth'
 import { useBranding } from '../../branding'
-import { BUILD_VERSION } from '../../config/version'
+import { BUILD_VERSION, versionLabel } from '../../config/version'
 import { Avatar } from '../../components/ui'
 import { confirmDialog } from '../../components/dialogs'
 import type { SyncState } from '../../field/sync'
@@ -123,8 +123,8 @@ export function AccountTab({
           : tx('Keluar (butuh koneksi)', 'Sign out (needs a connection)')}
       </button>
       <p className="field-version">
-        {environment && `${environment} · `}Web v{BUILD_VERSION} · API{' '}
-        {api_version ? `v${api_version}` : '—'}
+        {environment && `${environment} · `}Web {versionLabel(BUILD_VERSION)} · API{' '}
+        {versionLabel(api_version) || '—'}
       </p>
     </section>
   )

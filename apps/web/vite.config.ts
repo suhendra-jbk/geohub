@@ -1,22 +1,29 @@
-import { execFileSync } from 'node:child_process';
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-/** How far the working copy is past the last release, e.g. `+5.g1a1e4e9`; empty on the release itself. */
-function buildMark(): string {
-  const git = (...args: string[]) =>
-    execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  try {
-    const [, ahead, commit] =
-      /-(\d+)-(g[0-9a-f]+)$/.exec(git('describe', '--tags', '--long', '--match', 'v*')) ?? [];
-    return Number(ahead) ? `+${ahead}.${commit}` : '';
-  } catch {
-    return ''; // no git, or a clone without tags
-  }
-}
+/**
+ * A built app that ran on the same address leaves its service worker behind, which would keep serving
+ * that old app instead of the dev server. This one takes its place and removes itself and its caches.
+ */
+const dropOldServiceWorker: Plugin = {
+  name: 'drop-old-service-worker',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use('/sw.js', (_req, res) => {
+      res.setHeader('Content-Type', 'text/javascript');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(`self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  for (const key of await caches.keys()) if (key.startsWith('workbox-precache')) await caches.delete(key);
+  await self.registration.unregister();
+  for (const client of await self.clients.matchAll({ type: 'window' })) client.navigate(client.url);
+})()));`);
+    });
+  },
+};
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   // Same-origin in the browser; the dev server proxies /api to the Rust API.
   const apiTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8080';
@@ -27,10 +34,9 @@ export default defineConfig(({ command, mode }) => {
   };
 
   return {
-    // Only the dev server: a released build is identified by its version alone.
-    define: { __BUILD_MARK__: JSON.stringify(command === 'serve' ? buildMark() : '') },
     plugins: [
       react(),
+      dropOldServiceWorker,
       VitePWA({
         registerType: 'prompt',
         injectRegister: false,
