@@ -843,12 +843,12 @@ export function SearchWidget({ w }: { w: WidgetConfig }) {
                 setQ('')
               }}
             >
-              <strong>{formatValue(f.properties?.[labelField])}</strong>
+              <strong>{formatValue(f.properties?.[labelField], labelField)}</strong>
               <span>
                 {fields
                   .filter((k) => k !== labelField)
                   .slice(0, 2)
-                  .map((k) => formatValue(f.properties?.[k]))
+                  .map((k) => formatValue(f.properties?.[k], k))
                   .join(' · ')}
               </span>
             </button>

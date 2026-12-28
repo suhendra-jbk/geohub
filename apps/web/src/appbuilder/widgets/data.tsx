@@ -148,7 +148,7 @@ export function TableWidget({ w }: { w: WidgetConfig }) {
                   onClick={() => select({ source: p.source, id })}
                 >
                   {cols.map((c) => (
-                    <td key={c}>{formatValue(f.properties?.[c])}</td>
+                    <td key={c}>{formatValue(f.properties?.[c], c)}</td>
                   ))}
                 </tr>
               )
@@ -218,7 +218,9 @@ export function DetailsWidget({ w }: { w: WidgetConfig }) {
       </div>
     )
   const cols = visibleFields(ds.fields, p.fields)
-  const title = p.titleField ? formatValue(f.properties?.[p.titleField]) : ds.asset?.title
+  const title = p.titleField
+    ? formatValue(f.properties?.[p.titleField], p.titleField)
+    : ds.asset?.title
   return (
     <div className="ab-details">
       <div className="ab-details-head">
@@ -231,7 +233,7 @@ export function DetailsWidget({ w }: { w: WidgetConfig }) {
         {cols.map((c) => (
           <div key={c}>
             <dt>{c}</dt>
-            <dd>{formatValue(f.properties?.[c])}</dd>
+            <dd>{formatValue(f.properties?.[c], c)}</dd>
           </div>
         ))}
       </dl>
@@ -267,11 +269,15 @@ export function ListWidget({ w }: { w: WidgetConfig }) {
             onClick={() => select({ source: p.source, id })}
           >
             <span className="ab-list-text">
-              <strong>{formatValue(f.properties?.[title])}</strong>
-              {p.subtitleField && <span>{formatValue(f.properties?.[p.subtitleField])}</span>}
+              <strong>{formatValue(f.properties?.[title], title)}</strong>
+              {p.subtitleField && (
+                <span>{formatValue(f.properties?.[p.subtitleField], p.subtitleField)}</span>
+              )}
             </span>
             {p.badgeField && (
-              <span className="ui-badge">{formatValue(f.properties?.[p.badgeField])}</span>
+              <span className="ui-badge">
+                {formatValue(f.properties?.[p.badgeField], p.badgeField)}
+              </span>
             )}
           </button>
         )

@@ -146,7 +146,7 @@ export function layerFields(layer: LayerItem): FieldInfo[] {
 
 const YEAR_WORD = /^(tahun|thn|year|yr)$/i
 /** A year is a number, but nobody writes 2,019. Told by the field's name and a plausible value. */
-function isYear(n: number, info?: Partial<Pick<FieldInfo, 'name' | 'alias'>>): boolean {
+export function isYear(n: number, info?: Partial<Pick<FieldInfo, 'name' | 'alias'>>): boolean {
   if (!Number.isInteger(n) || n < 1000 || n > 2999) return false
   return [info?.name, info?.alias].some((s) =>
     s

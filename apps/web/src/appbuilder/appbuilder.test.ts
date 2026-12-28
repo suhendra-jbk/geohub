@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { formatValue } from './data'
 import { PALETTES } from './palette'
 import { movePhone, phoneOrder } from './phoneOrder'
 import type { GridLayout } from './types'
@@ -45,5 +46,16 @@ describe('order of the phone layout', () => {
   it('does nothing past the ends', () => {
     expect(movePhone(sm, 'a', -1)).toBe(sm)
     expect(movePhone(sm, 'c', 1)).toBe(sm)
+  })
+})
+
+describe('values of a field', () => {
+  it('writes a year without a thousands separator', () => {
+    expect(formatValue(2022, 'tahun')).toBe('2022')
+    expect(formatValue(2022, 'installYear')).toBe('2022')
+  })
+  it('keeps the separator for other numbers', () => {
+    expect(formatValue(2022, 'daya')).toMatch(/^2[.,]022$/)
+    expect(formatValue(12500, 'tahun')).toMatch(/^12[.,]500$/)
   })
 })

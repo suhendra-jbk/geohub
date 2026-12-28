@@ -474,18 +474,18 @@ export function AppEditorPage() {
                     breakpoint={device === 'phone' ? 'sm' : 'lg'}
                     selectedId={selected}
                     onSelect={setSelected}
-                    onLayoutChange={(bp, layout, user) =>
-                      h.set(
-                        (a) => ({
-                          ...a,
-                          layouts:
-                            bp === 'lg'
-                              ? { lg: layout, sm: reconcileSmall(layout, a.layouts.sm) }
-                              : { ...a.layouts, sm: layout }
-                        }),
-                        user ? 'push' : 'replace'
-                      )
-                    }
+                    onLayoutChange={(bp, layout, user) => {
+                      const next = (a: AppConfig): AppConfig => ({
+                        ...a,
+                        layouts:
+                          bp === 'lg'
+                            ? { lg: layout, sm: reconcileSmall(layout, a.layouts.sm) }
+                            : { ...a.layouts, sm: layout }
+                      })
+                      // The grid closing gaps by itself is not a change to save.
+                      if (!user && !dirty) setSaved(JSON.stringify(next(app)))
+                      h.set(next, user ? 'push' : 'replace')
+                    }}
                     onDropWidget={(type, at, bp) => addWidget(type, at, bp)}
                     onRemove={remove}
                     onDuplicate={duplicate}
