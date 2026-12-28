@@ -4,6 +4,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-28
+
 ### Added
 - App Builder: the order of the widgets on a phone can be set with up and down buttons in the app settings.
 - App Builder: widgets can be searched, and selected with the keyboard. The top bar says whether the app is saved.
@@ -298,7 +300,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - App Builder with templates and 21 widgets.
 - Light and dark themes.
 
-[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/suhendra0812/geohub/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/suhendra0812/geohub/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/suhendra0812/geohub/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/suhendra0812/geohub/compare/v0.14.0...v0.15.0

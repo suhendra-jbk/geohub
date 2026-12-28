@@ -40,11 +40,10 @@ Database migrations (`apps/api/migrations/NNNN_*.sql`) are numbered on their own
    git tag -a vX.Y.Z -m "GeoHub X.Y.Z"
    git push origin vX.Y.Z
    ```
-5. The `Release` workflow (`.github/workflows/release.yml`) does two things:
+5. The `Release` workflow (`.github/workflows/release.yml`) does three things:
    - checks that the tag matches both versions;
-   - creates the GitHub Release, with that version's CHANGELOG section as its notes.
-
-Images are built from the tagged commit with `docker compose build`; they are tagged `X.Y.Z` and `latest`.
+   - creates the GitHub Release, with that version's CHANGELOG section as its notes;
+   - builds the images from the tagged commit and publishes them to GHCR, tagged `X.Y.Z` and `latest`.
 
 ## History
 
