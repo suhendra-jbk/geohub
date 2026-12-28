@@ -229,8 +229,7 @@ impl Config {
             max_upload_bytes: var("MAX_UPLOAD_BYTES").and_then(|v| v.parse().ok()).unwrap_or(512 * 1024 * 1024),
             bootstrap_admin,
             // The number is the last release, which code under development is not.
-            app_version: var("APP_VERSION")
-                .unwrap_or_else(|| if production { env!("CARGO_PKG_VERSION") } else { "dev" }.to_string()),
+            app_version: var("APP_VERSION").unwrap_or_else(|| if production { env!("CARGO_PKG_VERSION") } else { "dev" }.to_string()),
             env_label: env_label(var("GEOHUB_ENV_LABEL"), production),
             secrets_key: var("GEOHUB_SECRETS_KEY"),
             datasource_private_hosts: var("GEOHUB_DATASOURCE_PRIVATE_HOSTS").unwrap_or_default(),
