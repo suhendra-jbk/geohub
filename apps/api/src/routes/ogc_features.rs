@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::acl::{self, AssetHead};
 use crate::auth::{MaybeAuth, ReqMeta};
+use crate::datasource::live::{self, Want};
 use crate::error::{AppError, Result};
 use crate::routes::features::masked_props;
 use crate::state::AppState;
@@ -76,7 +77,8 @@ fn to_bbox(e: Extent) -> Option<[f64; 4]> {
 
 /// Extent of the rows the caller may read. A row-restricted caller must never
 /// get the stored full extent, so it is recomputed over their visible rows.
-async fn visible_extent(state: &AppState, p: Option<&Principal>, id: Uuid, access: &DataAccess) -> Result<Option<[f64; 4]>> {
+async fn visible_extent(state: &AppState, p: Option<&Principal>, head: &AssetHead, access: &DataAccess) -> Result<Option<[f64; 4]>> {
+    let id = head.id;
     let ext = match &access.read_rows {
         RowScope::All => {
             sqlx::query_as::<_, Extent>(
@@ -87,13 +89,17 @@ async fn visible_extent(state: &AppState, p: Option<&Principal>, id: Uuid, acces
             .await?
         }
         scope => {
+            // A source that is down must not take the whole list of collections with it.
+            let Ok(rows) = live::rows(state, head, Want::All).await else { return Ok(None) };
             let pred = acl::row_predicate(scope, p, "f.props", "f.geom", 2);
             let sql = format!(
                 "SELECT ST_XMin(b), ST_YMin(b), ST_XMax(b), ST_YMax(b)
-                   FROM (SELECT ST_Extent(f.geom) AS b FROM features f WHERE f.asset_id = $1 AND NOT f.deleted AND {}) x",
+                   FROM (SELECT ST_Extent(f.geom) AS b FROM {} f WHERE f.asset_id = $1 AND NOT f.deleted AND {}) x",
+                rows.table(2 + pred.binds.len()),
                 pred.sql
             );
-            acl::bind_all_as(sqlx::query_as::<_, Extent>(sqlx::AssertSqlSafe(sql)).bind(id), &pred.binds).fetch_one(&state.db).await?
+            let q = acl::bind_all_as(sqlx::query_as::<_, Extent>(sqlx::AssertSqlSafe(sql)).bind(id), &pred.binds);
+            rows.bind(q).fetch_one(&state.db).await?
         }
     };
     Ok(to_bbox(ext))
@@ -169,7 +175,7 @@ pub async fn collections(State(state): State<AppState>, MaybeAuth(p): MaybeAuth,
         if !access.can_read() {
             continue;
         }
-        let bbox = visible_extent(&state, p.as_ref(), id, &access).await?;
+        let bbox = visible_extent(&state, p.as_ref(), &head, &access).await?;
         out.push(collection_json(&base, &head, bbox));
     }
     Ok(no_cache(Json(json!({
@@ -187,7 +193,7 @@ pub async fn collection(
 ) -> Result<Response> {
     check_rate(&state, p.as_ref(), &meta)?;
     let (head, access) = readable_collection(&state, p.as_ref(), id).await?;
-    let bbox = visible_extent(&state, p.as_ref(), id, &access).await?;
+    let bbox = visible_extent(&state, p.as_ref(), &head, &access).await?;
     Ok(no_cache(Json(collection_json(&base_url(&state, &headers), &head, bbox))))
 }
 
@@ -226,19 +232,21 @@ pub async fn items(
     Query(q): Query<ItemsQuery>,
 ) -> Result<Response> {
     check_rate(&state, p.as_ref(), &meta)?;
-    let (_, access) = readable_collection(&state, p.as_ref(), id).await?;
+    let (head, access) = readable_collection(&state, p.as_ref(), id).await?;
     let limit = q.limit.unwrap_or(1000).clamp(1, 10_000);
     let offset = q.offset.unwrap_or(0).max(0);
     let bbox = q.bbox.as_deref().map(parse_bbox).transpose()?;
 
     // $1 asset, $2 fields, $3 limit, $4 offset, $5..$8 bbox, then policy binds.
     let pred = acl::row_predicate(&access.read_rows, p.as_ref(), "f.props", "f.geom", 9);
+    let rows = live::rows(&state, &head, bbox.map_or(Want::All, Want::Bbox)).await?;
     let sql = format!(
-        "SELECT {FEATURE_JSON}{props}) FROM features f
+        "SELECT {FEATURE_JSON}{props}) FROM {table} f
           WHERE f.asset_id = $1 AND NOT f.deleted
             AND ($5::float8 IS NULL OR f.geom && ST_MakeEnvelope($5, $6, $7, $8, 4326))
             AND {pred}
           ORDER BY f.id LIMIT $3 + 1 OFFSET $4",
+        table = rows.table(9 + pred.binds.len()),
         props = masked_props(2),
         pred = pred.sql
     );
@@ -252,7 +260,8 @@ pub async fn items(
         .bind(b.map(|v| v[1]))
         .bind(b.map(|v| v[2]))
         .bind(b.map(|v| v[3]));
-    let mut features: Vec<Value> = acl::bind_all_as(query, &pred.binds).fetch_all(&state.db).await?.into_iter().map(|(f,)| f).collect();
+    let mut features: Vec<Value> =
+        rows.bind(acl::bind_all_as(query, &pred.binds)).fetch_all(&state.db).await?.into_iter().map(|(f,)| f).collect();
     let more = features.len() as i64 > limit;
     features.truncate(limit as usize);
 
@@ -281,17 +290,19 @@ pub async fn item(
     Path((id, fid)): Path<(Uuid, Uuid)>,
 ) -> Result<Response> {
     check_rate(&state, p.as_ref(), &meta)?;
-    let (_, access) = readable_collection(&state, p.as_ref(), id).await?;
+    let (head, access) = readable_collection(&state, p.as_ref(), id).await?;
     // $1 asset, $2 fields, $3 feature, then policy binds.
     let pred = acl::row_predicate(&access.read_rows, p.as_ref(), "f.props", "f.geom", 4);
+    let rows = live::rows(&state, &head, Want::Id(fid)).await?;
     let sql = format!(
-        "SELECT {FEATURE_JSON}{props}) FROM features f
+        "SELECT {FEATURE_JSON}{props}) FROM {table} f
           WHERE f.id = $3 AND f.asset_id = $1 AND NOT f.deleted AND {pred}",
+        table = rows.table(4 + pred.binds.len()),
         props = masked_props(2),
         pred = pred.sql
     );
     let query = sqlx::query_as::<_, (Value,)>(sqlx::AssertSqlSafe(sql)).bind(id).bind(access.fields.as_list()).bind(fid);
-    let (f,) = acl::bind_all_as(query, &pred.binds).fetch_optional(&state.db).await?.ok_or(AppError::NotFound)?;
+    let (f,) = rows.bind(acl::bind_all_as(query, &pred.binds)).fetch_optional(&state.db).await?.ok_or(AppError::NotFound)?;
     Ok(geo_response(f))
 }
 

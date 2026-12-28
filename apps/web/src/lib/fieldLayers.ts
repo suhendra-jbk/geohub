@@ -29,6 +29,11 @@ export async function fieldEditBlocked(l: LayerItem): Promise<string | null> {
     )
   try {
     const asset = await fetchAsset(l.assetId!)
+    if (asset.config?.live)
+      return tx(
+        'Dataset ini dibaca langsung dari sumber data, jadi hanya-baca dan tidak tersedia di Field.',
+        'This dataset is read directly from a data source, so it is view-only and not available in Field.'
+      )
     return asset.config?.import
       ? tx(
           'Dataset ini diimpor dari sumber data, jadi hanya-baca.',

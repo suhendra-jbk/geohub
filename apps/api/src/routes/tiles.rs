@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::acl::{self, bind_all_as, row_predicate};
 use crate::auth::MaybeAuth;
+use crate::datasource::live::{self, Want};
 use crate::error::{AppError, Result};
 use crate::state::AppState;
 
@@ -33,6 +34,7 @@ pub async fn tile(
     }
     // Simplify less at high zooms; cap features per tile to bound work.
     let pred = row_predicate(&access.read_rows, p.as_ref(), "f.props", "f.geom", 6);
+    let rows = live::rows(&state, &head, Want::Bbox(tile_bounds(z, x, y))).await?;
     let sql = format!(
         "WITH b AS (SELECT ST_TileEnvelope($2, $3, $4) AS e3857)
          SELECT ST_AsMVT(t.*, '{TILE_LAYER}', 4096, 'geom')
@@ -40,12 +42,13 @@ pub async fn tile(
                         f.id::text AS _id,
                         CASE WHEN $5::text[] IS NULL THEN f.props
                              ELSE COALESCE((SELECT jsonb_object_agg(k, v) FROM jsonb_each(f.props) e(k, v) WHERE k = ANY($5::text[])), '{{}}'::jsonb) END AS props
-                   FROM features f, b
+                   FROM {table} f, b
                   WHERE f.asset_id = $1 AND NOT f.deleted
                     AND f.geom && ST_Transform(b.e3857, 4326)
                     AND {pred}
                   LIMIT 100000) t
           WHERE t.geom IS NOT NULL",
+        table = rows.table(6 + pred.binds.len()),
         pred = pred.sql
     );
     let q = sqlx::query_as::<_, (Option<Vec<u8>>,)>(sqlx::AssertSqlSafe(sql))
@@ -54,10 +57,11 @@ pub async fn tile(
         .bind(x as i32)
         .bind(y as i32)
         .bind(access.fields.as_list());
-    let (bytes,) = bind_all_as(q, &pred.binds).fetch_one(&state.db).await?;
+    let (bytes,) = rows.bind(bind_all_as(q, &pred.binds)).fetch_one(&state.db).await?;
 
-    // Shared caches only for truly public, unrestricted data.
-    let public = head.access == "public"
+    // Shared caches only for truly public, unrestricted data; live rows are not kept that long.
+    let public = !head.live
+        && head.access == "public"
         && access.permission >= Permission::View
         && access.read_rows == RowScope::All
         && !access.restricted
@@ -68,6 +72,15 @@ pub async fn tile(
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static(if public { "public, max-age=300" } else { "private, max-age=30" }));
     h.insert(header::VARY, HeaderValue::from_static("Authorization"));
     Ok(res)
+}
+
+/// Longitude and latitude bounds of a tile.
+fn tile_bounds(z: u32, x: u32, y: u32) -> [f64; 4] {
+    let n = f64::from(1u32 << z);
+    let lon = |x: u32| f64::from(x) / n * 360.0 - 180.0;
+    let lat = |y: u32| (std::f64::consts::PI * (1.0 - 2.0 * f64::from(y) / n)).sinh().atan().to_degrees();
+    // A hair wider than the tile, so rounding never drops a feature on its edge.
+    [lon(x) - 1e-6, lat(y + 1) - 1e-6, lon(x + 1) + 1e-6, lat(y) + 1e-6]
 }
 
 fn empty() -> Response {

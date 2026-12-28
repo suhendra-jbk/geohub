@@ -337,7 +337,8 @@ impl super::Connector for Postgres {
         let mut out = Vec::with_capacity(rows.len());
         let mut last = None;
         for r in rows {
-            let kv: Value = r.get(0);
+            // SQL NULL for a row without a key.
+            let kv = r.get::<Option<Value>, _>(0).unwrap_or(Value::Null);
             let key = match geom::canonical_key(&kv) {
                 Some(k) => k,
                 // A preview only shows rows, so a row without a key is still shown (a view has no unique column).
@@ -346,7 +347,7 @@ impl super::Connector for Postgres {
             };
             let props: Value = r.get(2);
             out.push(Row { key, geometry: r.get::<Option<Value>, _>(1), properties: props.as_object().cloned().unwrap_or_default() });
-            last = Some(r.get::<String, _>(3));
+            last = r.get::<Option<String>, _>(3);
         }
         let next = if out.len() == opts.page_size { last } else { None };
         Ok(Page { rows: out, next, srid: None })

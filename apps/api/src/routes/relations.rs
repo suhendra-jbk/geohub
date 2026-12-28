@@ -354,6 +354,9 @@ pub async fn create(
     if !is_table(&ccfg) {
         return Err(AppError::bad("the child must be a table (a dataset without geometry)"));
     }
+    if parent.live {
+        return Err(AppError::bad("a dataset read from its source cannot have related tables (its rows have no lasting ids)"));
+    }
     if child.imported {
         return Err(AppError::bad("an imported dataset cannot be a related table (its rows come from the data source)"));
     }

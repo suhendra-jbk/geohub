@@ -1,41 +1,103 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { importDsResource, SCHEDULES, type DsInfo, type ImportSchedule } from '../../services/api'
+import {
+  createLiveDataset,
+  type DsInfo,
+  type GeometryCandidate,
+  type GeometryColumns
+} from '../../services/api'
 import type { PortalAsset } from '../../types/portal'
 import { tx } from '../../i18n'
 import { Modal } from '../ui/Modal'
 import { Facts, StepForm } from '../catalogue/StepForm'
 
-export const scheduleLabel = (s: ImportSchedule): string =>
-  ({
-    manual: tx('Manual', 'Manual'),
-    '15m': tx('Tiap 15 menit', 'Every 15 minutes'),
-    '1h': tx('Tiap jam', 'Hourly'),
-    '6h': tx('Tiap 6 jam', 'Every 6 hours'),
-    '24h': tx('Harian', 'Daily')
-  })[s]
+type Mode = GeometryColumns['mode'] | 'native' | 'none'
 
-/** "Impor sebagai dataset": key, geometry and schedule for a new imported dataset. */
+const modeLabel = (m: GeometryColumns['mode']): string =>
+  ({
+    geojson: tx('Kolom GeoJSON', 'GeoJSON column'),
+    lonlat: tx('Kolom longitude/latitude', 'Longitude/latitude columns'),
+    wkt: tx('Kolom teks WKT', 'WKT text column'),
+    wkb: tx('Kolom teks WKB', 'WKB text column')
+  })[m]
+
+/** The columns in words: "WKT: geom", "lon / lat". */
+export const columnsText = (c: GeometryColumns): string =>
+  c.mode === 'lonlat'
+    ? `${c.lon} / ${c.lat}`
+    : `${{ geojson: 'GeoJSON', wkt: 'WKT', wkb: 'WKB' }[c.mode]}: ${c.field}`
+
+const sridText = (c?: GeometryCandidate) => (c ? String(c.srid ?? '') : '4326')
+
+/**
+ * "Impor sebagai dataset": geometry and title of a new view-only dataset that reads the source directly.
+ * The geometry starts at what was found in the first rows; without any the dataset is a table.
+ */
 export function ImportDialog({
   source,
   resource,
   info,
+  candidates,
   onClose
 }: {
   source: PortalAsset
   resource: { id: string; name: string }
   info: DsInfo
+  candidates: GeometryCandidate[]
   onClose: () => void
 }) {
   const navigate = useNavigate()
-  const keys = [
-    ...info.key_candidates,
-    ...info.fields.map((f) => f.name).filter((n) => !info.key_candidates.includes(n))
-  ]
   const [title, setTitle] = useState(resource.name)
-  const [key, setKey] = useState(info.key_candidates[0] ?? '')
-  const [withGeom, setWithGeom] = useState(Boolean(info.geometry))
-  const [schedule, setSchedule] = useState<ImportSchedule>('24h')
+  const names = info.fields.map((f) => f.name)
+  const of = (m: Mode) => candidates.find((c) => c.mode === m)
+  const best = (info.geometry ? 'native' : (candidates[0]?.mode ?? 'none')) as Mode
+  const start = of(best)
+  const [mode, setMode] = useState<Mode>(best)
+  const [field, setField] = useState(start && start.mode !== 'lonlat' ? start.field : '')
+  const [lon, setLon] = useState(start?.mode === 'lonlat' ? start.lon : '')
+  const [lat, setLat] = useState(start?.mode === 'lonlat' ? start.lat : '')
+  const [srid, setSrid] = useState(sridText(start))
+  const pickMode = (m: Mode) => {
+    const c = of(m)
+    setMode(m)
+    setField(c && c.mode !== 'lonlat' ? c.field : '')
+    setLon(c?.mode === 'lonlat' ? c.lon : '')
+    setLat(c?.mode === 'lonlat' ? c.lat : '')
+    setSrid(sridText(c))
+  }
+  const columns: GeometryColumns | null =
+    mode === 'native' || mode === 'none'
+      ? null
+      : mode === 'lonlat'
+        ? { mode, lon, lat }
+        : { mode, field }
+  const sridOk = /^[1-9]\d{3,5}$/.test(srid.trim())
+  const geometryMissing = !columns
+    ? []
+    : [
+        ...(columns.mode === 'lonlat'
+          ? [
+              ...(lon ? [] : [tx('kolom longitude', 'longitude column')]),
+              ...(lat ? [] : [tx('kolom latitude', 'latitude column')])
+            ]
+          : field
+            ? []
+            : [tx('kolom geometri', 'geometry column')]),
+        ...(sridOk ? [] : [tx('kode EPSG', 'EPSG code')])
+      ]
+  const columnSelect = (label: string, value: string, set: (v: string) => void) => (
+    <label>
+      <span>{label} *</span>
+      <select value={value} onChange={(e) => set(e.target.value)}>
+        <option value="">{tx('Pilih kolom…', 'Choose a field…')}</option>
+        {names.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -43,14 +105,13 @@ export function ImportDialog({
     setBusy(true)
     setErr(null)
     try {
-      const r = await importDsResource(source.id, {
+      const r = await createLiveDataset(source.id, {
         title: title.trim(),
         resource: resource.id,
-        key_field: key,
-        geometry_field: withGeom && info.geometry ? info.geometry.field : undefined,
-        schedule
+        geometry_field: mode === 'native' ? info.geometry?.field : undefined,
+        geometry_from: columns ? { ...columns, srid: Number(srid) } : undefined
       })
-      navigate(`/catalogue/item/${r.dataset_id}?tab=settings&section=import`)
+      navigate(`/catalogue/item/${r.dataset_id}`)
     } catch (e) {
       setErr((e as Error).message)
       setBusy(false)
@@ -68,43 +129,68 @@ export function ImportDialog({
         onCancel={onClose}
         steps={[
           {
-            id: 'rows',
-            title: tx('Data', 'Data'),
-            missing: key ? [] : [tx('kunci baris', 'row key')],
+            id: 'geometry',
+            title: tx('Geometri', 'Geometry'),
+            missing: geometryMissing,
             body: (
               <div className="ds-form">
                 <label>
-                  <span>{tx('Kunci baris', 'Row key')} *</span>
-                  <select value={key} onChange={(e) => setKey(e.target.value)}>
-                    <option value="">{tx('Pilih kolom…', 'Choose a field…')}</option>
-                    {keys.map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                        {info.key_candidates.includes(k)
-                          ? ` (${tx('disarankan', 'suggested')})`
-                          : ''}
+                  <span>{tx('Sumber geometri', 'Geometry source')}</span>
+                  <select value={mode} onChange={(e) => pickMode(e.target.value as Mode)}>
+                    {info.geometry && (
+                      <option value="native">
+                        {tx('Kolom geometri: {f} ({g})', 'Geometry column: {f} ({g})', {
+                          f: info.geometry.field,
+                          g: info.geometry.geometry_type
+                        })}
+                      </option>
+                    )}
+                    {(['geojson', 'lonlat', 'wkt', 'wkb'] as const).map((m) => (
+                      <option key={m} value={m}>
+                        {modeLabel(m)}
+                        {of(m) ? ` (${tx('terdeteksi', 'found')})` : ''}
                       </option>
                     ))}
+                    <option value="none">
+                      {tx('Tanpa geometri (tabel)', 'No geometry (table)')}
+                    </option>
                   </select>
                   <small className="gh-muted">
-                    {tx(
-                      'Nilai unik tiap baris di sumber. Dipakai agar baris yang sama tetap dikenali di setiap pembaruan; tidak bisa diubah nanti.',
-                      'A value unique to each source row, so the same row is recognised on every refresh. It cannot change later.'
-                    )}
+                    {best === 'none'
+                      ? tx(
+                          'Tidak ada informasi geometri di baris pertama, jadi data diimpor sebagai tabel.',
+                          'The first rows have no geometry, so the data is imported as a table.'
+                        )
+                      : tx(
+                          'Dipilih otomatis dari isi baris pertama; tidak bisa diubah setelah impor.',
+                          'Chosen from the first rows; it cannot change after the import.'
+                        )}
                   </small>
                 </label>
-                {info.geometry && (
-                  <label className="ds-check">
-                    <span>
-                      {tx('Impor geometri ({g})', 'Import geometry ({g})', {
-                        g: info.geometry.geometry_type
-                      })}
-                    </span>
+                {columns?.mode === 'lonlat' && (
+                  <div className="ds-row">
+                    {columnSelect(tx('Longitude (X)', 'Longitude (X)'), lon, setLon)}
+                    {columnSelect(tx('Latitude (Y)', 'Latitude (Y)'), lat, setLat)}
+                  </div>
+                )}
+                {columns &&
+                  columns.mode !== 'lonlat' &&
+                  columnSelect(tx('Kolom geometri', 'Geometry column'), field, setField)}
+                {columns && (
+                  <label>
+                    <span>{tx('Sistem koordinat (EPSG)', 'Coordinate system (EPSG)')} *</span>
                     <input
-                      type="checkbox"
-                      checked={withGeom}
-                      onChange={(e) => setWithGeom(e.target.checked)}
+                      inputMode="numeric"
+                      value={srid}
+                      maxLength={6}
+                      onChange={(e) => setSrid(e.target.value)}
                     />
+                    <small className="gh-muted">
+                      {tx(
+                        '4326 untuk derajat longitude/latitude, mis. 32748 untuk UTM 48S.',
+                        '4326 for degrees of longitude/latitude, e.g. 32748 for UTM 48S.'
+                      )}
+                    </small>
                   </label>
                 )}
               </div>
@@ -112,45 +198,17 @@ export function ImportDialog({
             review: (
               <Facts
                 rows={[
-                  [tx('Sumber', 'Source'), `${source.title} · ${resource.name}`],
-                  [tx('Kunci baris', 'Row key'), key],
                   [
                     tx('Geometri', 'Geometry'),
-                    withGeom && info.geometry
-                      ? info.geometry.geometry_type
-                      : tx('Tanpa geometri', 'No geometry')
+                    columns
+                      ? `${columnsText(columns)} · EPSG:${srid.trim()}`
+                      : mode === 'native' && info.geometry
+                        ? `${info.geometry.field} (${info.geometry.geometry_type})`
+                        : tx('Tanpa geometri (tabel)', 'No geometry (table)')
                   ]
                 ]}
               />
             )
-          },
-          {
-            id: 'schedule',
-            title: tx('Pembaruan', 'Refresh'),
-            body: (
-              <div className="ds-form">
-                <label>
-                  <span>{tx('Jadwal pembaruan', 'Refresh schedule')}</span>
-                  <select
-                    value={schedule}
-                    onChange={(e) => setSchedule(e.target.value as ImportSchedule)}
-                  >
-                    {SCHEDULES.map((s) => (
-                      <option key={s} value={s}>
-                        {scheduleLabel(s)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="gh-muted small">
-                  {tx(
-                    'Dataset hasil impor hanya-baca: isinya selalu mengikuti sumber. Tabel terkait (mis. inspeksi) tetap bisa diisi.',
-                    'Imported datasets are read-only: their content always follows the source. Related tables (e.g. inspections) stay editable.'
-                  )}
-                </p>
-              </div>
-            ),
-            review: <Facts rows={[[tx('Jadwal', 'Schedule'), scheduleLabel(schedule)]]} />
           },
           {
             id: 'info',
@@ -162,9 +220,22 @@ export function ImportDialog({
                   <span>{tx('Judul dataset', 'Dataset title')} *</span>
                   <input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
                 </label>
+                <p className="gh-muted small">
+                  {tx(
+                    'Hanya-baca: data dibaca langsung dari sumber setiap kali dibuka dan tidak disalin ke GeoHub.',
+                    'View-only: the data is read from the source each time it is opened and is not copied to GeoHub.'
+                  )}
+                </p>
               </div>
             ),
-            review: <Facts rows={[[tx('Judul dataset', 'Dataset title'), title.trim()]]} />,
+            review: (
+              <Facts
+                rows={[
+                  [tx('Judul dataset', 'Dataset title'), title.trim()],
+                  [tx('Sumber', 'Source'), `${source.title} · ${resource.name}`]
+                ]}
+              />
+            ),
             lead: true
           }
         ]}

@@ -1633,6 +1633,149 @@ async fn data_sources(c: &HistoryCtx) {
     let (_, h2b) = history(admin, &d, &fid("2")).await;
     assert_eq!(h2b["versions"].as_array().map(Vec::len), Some(2), "no-op refresh adds no versions");
 
+    // ---- live: view-only datasets read from the source each time, without a key
+    exec(format!("CREATE TABLE {schema}.titik (nama text, gj jsonb, wkt text, wkb text, lon numeric, lat text)")).await;
+    exec(format!(
+        "INSERT INTO {schema}.titik
+         SELECT 'T' || i, ST_AsGeoJSON(g)::jsonb, ST_AsText(g), ST_AsEWKB(ST_Transform(g, 32748))::text, ST_X(g), ST_Y(g)::text
+           FROM (SELECT i, ST_SetSRID(ST_MakePoint(107 + i / 10.0, -6.3), 4326) g FROM generate_series(1, 2) i) s"
+    ))
+    .await;
+    exec(format!(
+        "INSERT INTO {schema}.titik VALUES ('rusak', '{{}}', 'Jl. Merdeka', 'zz', 107.1, 'x'), (NULL, NULL, NULL, NULL, NULL, NULL)"
+    ))
+    .await;
+    let titik = format!("[\"{schema}\",\"titik\"]");
+    let (s, pv) = admin.get(&format!("/api/assets/{pg}/datasource/preview?resource={}", enc(&titik))).await;
+    assert_eq!(s, StatusCode::OK, "{pv}");
+    assert_eq!(
+        pv["geometry_candidates"],
+        json!([
+            { "mode": "geojson", "field": "gj", "srid": 4326, "geometry_type": "Point" },
+            { "mode": "wkt", "field": "wkt", "srid": 4326, "geometry_type": "Point" },
+            { "mode": "wkb", "field": "wkb", "srid": 32748, "geometry_type": "Point" },
+            { "mode": "lonlat", "lon": "lon", "lat": "lat", "srid": 4326, "geometry_type": "Point" },
+        ]),
+        "{pv}"
+    );
+    let live_url = format!("/api/assets/{pg}/datasource/live");
+    let live_in = |from: Value| json!({ "title": format!("Titik {run}"), "resource": titik, "geometry_from": from });
+    let mut live = Vec::new();
+    for from in [
+        json!({ "mode": "geojson", "field": "gj" }),
+        json!({ "mode": "wkt", "field": "wkt" }),
+        json!({ "mode": "wkb", "field": "wkb" }),
+        json!({ "mode": "lonlat", "lon": "lon", "lat": "lat" }),
+    ] {
+        let (s, r) = admin.post(&live_url, live_in(from.clone())).await;
+        assert_eq!(s, StatusCode::OK, "{from}: {r}");
+        let t = r["dataset_id"].as_str().unwrap().to_string();
+        let (_, a) = admin.get(&format!("/api/assets/{t}")).await;
+        assert_eq!(a["config"]["geometry_type"], "Point", "{a}");
+        assert!(a["feature_count"].is_null() && a["extent"].is_array(), "{a}");
+        let (s, fc) = admin.get(&format!("/api/assets/{t}/features")).await;
+        assert_eq!((s, fc["features"].as_array().map(Vec::len)), (StatusCode::OK, Some(4)), "{from}: {fc}");
+        let mut xs = Vec::new();
+        for f in fc["features"].as_array().unwrap() {
+            // The column that became the geometry is not a field too; longitude and latitude are.
+            let col = from["field"].as_str().unwrap_or("none");
+            assert!(f["properties"].get(col).is_none() && f["properties"].get("lon").is_some(), "{from}: {f}");
+            if let Some(c) = f["geometry"]["coordinates"].as_array() {
+                assert!((c[1].as_f64().unwrap() + 6.3).abs() < 1e-6, "{from}: {f}");
+                xs.push((c[0].as_f64().unwrap() * 1e6).round() / 1e6);
+            }
+        }
+        xs.sort_by(f64::total_cmp);
+        assert_eq!(xs, [107.1, 107.2], "{from}: {fc}");
+        live.push(t);
+    }
+    let v = live[3].clone();
+    for bad in [
+        json!({ "mode": "wkt", "field": "nope" }),
+        json!({ "mode": "wkt", "field": "gj" }),
+        json!({ "mode": "wkt", "field": "wkt", "srid": 1 }),
+    ] {
+        let (s, r) = admin.post(&live_url, live_in(bad.clone())).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}: {r}");
+    }
+    let vid = uuid::Uuid::parse_str(&v).unwrap();
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM features WHERE asset_id = $1").bind(vid).fetch_one(&src_db).await.unwrap();
+    assert_eq!(stored, 0, "nothing is copied");
+    let (s, st) = admin.get(&format!("/api/assets/{v}/live")).await;
+    assert_eq!(s, StatusCode::OK, "{st}");
+    assert_eq!((&st["rows"], &st["unreadable"], &st["truncated"], &st["source"]["id"]), (&json!(4), &json!(1), &json!(false), &json!(pg)));
+
+    // The other readers: bbox, tiles, OGC items (paged) and one item, field statistics.
+    let (_, fc) = admin.get(&format!("/api/assets/{v}/features?bbox=107.15,-7,107.25,-6")).await;
+    assert_eq!(fc["features"].as_array().map(Vec::len), Some(1), "{fc}");
+    let t2 = fc["features"][0]["id"].as_str().unwrap().to_string();
+    let res = admin.req(reqwest::Method::GET, &format!("/api/tiles/{v}/6/51/33.pbf")).send().await.unwrap();
+    let (s, tile) = (res.status(), res.bytes().await.unwrap());
+    assert_eq!(s, StatusCode::OK);
+    assert!(tile.windows(2).any(|w| w == b"T2"), "live rows in the tile");
+    let (s, items) = admin.get(&format!("/ogc/collections/{v}/items?limit=3")).await;
+    assert_eq!((s, &items["numberReturned"]), (StatusCode::OK, &json!(3)), "{items}");
+    assert!(items["links"].as_array().unwrap().iter().any(|l| l["rel"] == "next"), "{items}");
+    let (s, item) = admin.get(&format!("/ogc/collections/{v}/items/{t2}")).await;
+    assert_eq!((s, &item["properties"]["nama"]), (StatusCode::OK, &json!("T2")), "{item}");
+    let (s, sch) = admin.get(&format!("/api/assets/{v}/schema")).await;
+    assert_eq!((s, &sch["feature_count"], &sch["stats"]["nama"]["distinct"]), (StatusCode::OK, &json!(4), &json!(3)), "{sch}");
+
+    // Row and field policies hold for live rows, in every reader.
+    let (s, r) = admin
+        .put(&format!("/api/assets/{v}/shares"), json!({ "principal_type": "user", "principal_id": viewer_id, "permission": "view" }))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let rule = json!({ "principal": { "kind": "user", "id": viewer_id }, "row_filter": { "op": "eq", "field": "nama", "value": "T2" }, "fields": ["nama"] });
+    let (s, r) = admin.post(&format!("/api/assets/{v}/policies"), json!({ "name": "T2 saja", "rule": rule })).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let (_, fc) = viewer.get(&format!("/api/assets/{v}/features")).await;
+    assert_eq!(fc["features"].as_array().map(Vec::len), Some(1), "{fc}");
+    assert_eq!(fc["features"][0]["properties"], json!({ "nama": "T2" }), "{fc}");
+    let res = viewer.req(reqwest::Method::GET, &format!("/api/tiles/{v}/6/51/33.pbf")).send().await.unwrap();
+    let tile = res.bytes().await.unwrap();
+    assert!(tile.windows(2).any(|w| w == b"T2") && !tile.windows(2).any(|w| w == b"T1"), "tile keeps the row policy");
+    let (_, items) = viewer.get(&format!("/ogc/collections/{v}/items")).await;
+    assert_eq!(items["numberReturned"], 1, "{items}");
+    let (s, _) = viewer.get(&format!("/api/assets/{v}/live")).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "the source is for managers");
+
+    // View-only, not offline, no related tables, and the link to the source is not set through the asset API.
+    let (s, r) = admin.put(&format!("/api/assets/{v}/features"), json!({ "type": "FeatureCollection", "features": [] })).await;
+    assert_eq!(s, StatusCode::CONFLICT, "{r}");
+    let (s, _) = admin.get(&format!("/api/assets/{v}/sync")).await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "no offline copy");
+    let (_, a) = admin.get(&format!("/api/assets/{v}")).await;
+    let mut cfg = a["config"].clone();
+    cfg["live"]["resource"] = json!("[\"public\",\"users\"]");
+    let (s, r) = admin.patch(&format!("/api/assets/{v}"), json!({ "config": cfg })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{r}");
+    let (s, r) = worker.post("/api/assets", json!({ "title": "x", "type": "dataset", "config": { "live": cfg["live"] } })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "a live link needs Manage on the source: {r}");
+
+    // A table without a location, and a change at the source that shows once the short memory is over.
+    let (s, r) = admin.post(&live_url, json!({ "title": format!("Tabel {run}"), "resource": titik })).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let tb = r["dataset_id"].as_str().unwrap().to_string();
+    let (_, a) = admin.get(&format!("/api/assets/{tb}")).await;
+    assert_eq!((&a["config"]["kind"], &a["config"]["geometry_type"]), (&json!("table"), &json!("none")), "{a}");
+    let (_, fc) = admin.get(&format!("/api/assets/{tb}/features")).await;
+    assert_eq!(fc["features"].as_array().map(Vec::len), Some(4), "{fc}");
+    exec(format!("INSERT INTO {schema}.titik (nama) VALUES ('baru')")).await;
+    tokio::time::sleep(std::time::Duration::from_secs(31)).await;
+    let (_, fc) = admin.get(&format!("/api/assets/{tb}/features")).await;
+    assert_eq!(fc["features"].as_array().map(Vec::len), Some(5), "read from the source again: {fc}");
+    // Readers do not learn why the source fails; managers do.
+    exec(format!("ALTER TABLE {schema}.titik RENAME TO titik_lama")).await;
+    let (s, r) = viewer.get(&format!("/api/assets/{v}/features")).await;
+    assert_eq!(s, StatusCode::BAD_GATEWAY, "{r}");
+    assert!(!r.to_string().contains("table"), "{r}");
+    let (_, st) = admin.get(&format!("/api/assets/{v}/live")).await;
+    assert_eq!(st["error"], "table not found", "{st}");
+    for t in live.iter().chain([&tb]) {
+        delete_asset(admin, t).await;
+    }
+
     // Duplicate keys fail the run and leave the dataset untouched.
     exec(format!("CREATE VIEW {schema}.dup AS SELECT id, nama FROM {schema}.hidran UNION ALL SELECT 1, 'x'")).await;
     let (s, imp2) = admin

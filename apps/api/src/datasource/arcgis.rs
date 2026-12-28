@@ -460,10 +460,12 @@ impl super::Connector for ArcGis {
                 (f.get("properties"), f.get("geometry").filter(|g| g.is_object()).cloned())
             };
             let mut props = props.and_then(Value::as_object).cloned().unwrap_or_default();
-            let key = props
-                .get(&opts.key_field)
-                .and_then(geom::canonical_key)
-                .ok_or_else(|| ConnectorError::Source(format!("a feature has an empty {}", opts.key_field)))?;
+            let key = match props.get(&opts.key_field).and_then(geom::canonical_key) {
+                Some(k) => k,
+                // Only an import needs keys; a view shows the feature anyway.
+                None if !opts.check_keys => rows.len().to_string(),
+                None => return Err(ConnectorError::Source(format!("a feature has an empty {}", opts.key_field))),
+            };
             for (name, map) in &domains {
                 if let Some(v) = props.get_mut(name) {
                     if let Some(label) = geom::canonical_key(v).and_then(|k| map.get(&k)) {

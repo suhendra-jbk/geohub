@@ -302,7 +302,7 @@ impl super::Connector for MySql {
             };
             let geometry = r.get::<Option<String>, _>(1).and_then(|g| serde_json::from_str(&g).ok());
             out.push(Row { key, geometry, properties: props });
-            last = Some(r.get::<String, _>(2));
+            last = r.get::<Option<String>, _>(2);
         }
         let next = if out.len() == opts.page_size { last } else { None };
         Ok(Page { rows: out, next, srid: (srid != 0 && srid != 4326).then_some(srid) })

@@ -1,5 +1,5 @@
 // Data sources: connections to databases, REST APIs and ArcGIS services whose
-// resources are imported into read-only datasets refreshed on a schedule.
+// resources become view-only datasets, read from the source each time they are opened.
 import type { PortalAsset } from '../../types/portal'
 import { mapAsset } from './assets'
 import { request, send } from './http'
@@ -48,9 +48,18 @@ export interface DsInfo {
   key_candidates: string[]
 }
 
+/** Ordinary columns that hold a geometry. */
+export type GeometryColumns =
+  { mode: 'geojson' | 'wkt' | 'wkb'; field: string } | { mode: 'lonlat'; lon: string; lat: string }
+
+/** A way to read the geometry found in the first rows; `srid` is null when the numbers are not degrees. */
+export type GeometryCandidate = GeometryColumns & { srid: number | null; geometry_type: string }
+
 export interface DsPreview {
   fields: DsField[]
   geometry: DsInfo['geometry']
+  /** The best first; empty when nothing looks like a location. */
+  geometry_candidates: GeometryCandidate[]
   rows: { key: string; geometry: GeoJSON.Geometry | null; properties: Record<string, unknown> }[]
 }
 
@@ -141,19 +150,30 @@ export const previewDsResource = (id: string, resource: string, limit = 20) =>
     `/api/assets/${id}/datasource/preview?resource=${encodeURIComponent(resource)}&limit=${limit}`
   )
 
-export const importDsResource = (
+/** A view-only dataset that reads the resource from its source; without a geometry it is a table. */
+export const createLiveDataset = (
   id: string,
   body: {
     title: string
     resource: string
-    key_field: string
     geometry_field?: string
-    fields?: string[]
-    schedule: ImportSchedule
+    geometry_from?: GeometryColumns & { srid: number }
     folder?: string
   }
-) =>
-  send<{ dataset_id: string; run_id: string }>('POST', `/api/assets/${id}/datasource/import`, body)
+) => send<{ dataset_id: string }>('POST', `/api/assets/${id}/datasource/live`, body)
+
+export interface LiveStatus {
+  /** null when the data source is deleted or hidden from you. */
+  source: { id: string; title: string } | null
+  /** Why the source cannot be read now. */
+  error: string | null
+  rows?: number
+  truncated?: boolean
+  unreadable?: number
+  read_at?: string
+}
+
+export const fetchLiveStatus = (id: string) => request<LiveStatus>(`/api/assets/${id}/live`)
 
 export const refreshImport = (id: string) =>
   send<{ run_id: string }>('POST', `/api/assets/${id}/refresh`, {})
@@ -173,3 +193,7 @@ export const importConfig = (a: Pick<PortalAsset, 'config'>): ImportConfig | nul
 
 export const isImported = (a: Pick<PortalAsset, 'type' | 'config'>) =>
   a.type === 'dataset' && importConfig(a) !== null
+
+/** Read from its data source each time, instead of stored. */
+export const isLiveDataset = (a: Pick<PortalAsset, 'type' | 'config'>) =>
+  a.type === 'dataset' && Boolean(a.config?.live)

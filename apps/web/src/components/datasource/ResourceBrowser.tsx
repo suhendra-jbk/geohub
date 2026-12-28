@@ -34,8 +34,7 @@ import {
   type ConfigValues
 } from './ConfigForm'
 import { Facts } from '../catalogue/StepForm'
-import { ImportDialog } from './ImportDialog'
-import { DATASOURCE_COPY_ENABLED } from '../../config/features'
+import { columnsText, ImportDialog } from './ImportDialog'
 import { pathTo, ROOT, searchLevels, unread, type DsLevels } from '../../lib/dsLevels'
 import { Pager, usePages } from '../ui'
 import './datasource.css'
@@ -54,7 +53,7 @@ const PREVIEW_ROWS = 100
 /** Folders one search reads by itself: the API allows 20 requests a minute per user. */
 const SEARCH_BATCH = 12
 
-/** Data source detail: connection (managers), test, browse and preview. Read-only: nothing is copied (see `DATASOURCE_COPY_ENABLED`). */
+/** Data source detail: connection (managers), test, browse, preview and import as a view-only dataset. */
 export function DataSourceView({
   asset,
   onChanged
@@ -533,6 +532,7 @@ function ResourcePreview({
   const [err, setErr] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
   const pages = usePages(pv?.rows ?? [], resource.id)
+  const found = pv?.geometry_candidates[0]
   useEffect(() => {
     Promise.all([
       describeDsResource(asset.id, resource.id),
@@ -550,7 +550,12 @@ function ResourcePreview({
             <p className="gh-muted small">
               {info.geometry
                 ? tx('Geometri: {g}', 'Geometry: {g}', { g: info.geometry.geometry_type })
-                : tx('Tanpa geometri', 'No geometry')}
+                : found
+                  ? tx('Geometri terdeteksi: {g} ({c})', 'Geometry found: {g} ({c})', {
+                      g: found.geometry_type,
+                      c: columnsText(found)
+                    })
+                  : tx('Tanpa geometri', 'No geometry')}
               , {tx('{n} kolom', '{n} fields', { n: info.fields.length })}
               {pv &&
                 pv.rows.length >= PREVIEW_ROWS &&
@@ -558,12 +563,8 @@ function ResourcePreview({
             </p>
           )}
         </div>
-        {info && DATASOURCE_COPY_ENABLED && (
-          <button
-            className="gh-btn"
-            disabled={!info.key_candidates.length && !info.fields.length}
-            onClick={() => setImporting(true)}
-          >
+        {info && pv && (
+          <button className="gh-btn" onClick={() => setImporting(true)}>
             {tx('Impor sebagai dataset', 'Import as dataset')}
           </button>
         )}
@@ -603,11 +604,12 @@ function ResourcePreview({
         </div>
       )}
       <Pager {...pages.pager} />
-      {importing && info && (
+      {importing && info && pv && (
         <ImportDialog
           source={asset}
           resource={resource}
           info={info}
+          candidates={pv.geometry_candidates}
           onClose={() => setImporting(false)}
         />
       )}
