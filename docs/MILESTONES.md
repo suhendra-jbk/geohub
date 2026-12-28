@@ -21,6 +21,7 @@ Each milestone is a minor version (see [VERSIONING.md](VERSIONING.md)). What cha
 | 0.15.0 | 2026-12-23 | Geometry editing & snapping | [sync & Field](modules/sync-field.md), [Map Studio](modules/map-studio.md), [runtime modes](modules/runtime-modes.md) | #56, #57, #58, #59, #60 |
 | 0.16.0 | 2026-12-23 | Offline basemap & form drafts | [sync & Field](modules/sync-field.md) | #62, #63 |
 | 0.17.0 | 2026-12-23 | Portal & Map Studio redesign | [design system](design-system.md), [branding](modules/branding.md), [assets & Catalogue](modules/assets-catalogue.md), [Map Studio](modules/map-studio.md) | #65, #66 |
+| 0.18.0 | 2026-12-28 | App Builder redesign & live datasets | [App Builder](modules/app-builder.md), [data sources](modules/data-sources.md), [development](DEVELOPMENT.md) | #68, #69, #70, #71, #72, #73, #74 |
 
 ## Before 0.1.0
 
@@ -146,6 +147,14 @@ GeoHub started as `geohub-cms`: separate backend and frontend repositories, from
 - **Lists and tables** are shown in pages of 10 everywhere.
 - **One word per concept** in the whole app, listed in [NOMENCLATURE.md](NOMENCLATURE.md).
 - **Database**: migration 0016 adds the accent color to the organization's branding.
+
+## 0.18.0 — App Builder redesign & live datasets
+
+- **App Builder**: a new editor that also works on a tablet or phone. Widgets make room for each other when one is made wider, their content fits, and the logo and images can be uploaded.
+- **Live datasets**: a table or layer of a data source can be used as a view-only dataset that is read directly from the source, without copying it.
+- **Loading animation** instead of the text *Loading…*.
+- **Development** runs in containers with one command, with hot reload for the web app.
+- **Database**: no migration.
 
 ## Next
 
