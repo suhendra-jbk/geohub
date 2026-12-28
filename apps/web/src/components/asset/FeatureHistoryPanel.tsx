@@ -13,6 +13,7 @@ import type { PortalAsset } from '../../types/portal'
 import { confirmDialog, errorDialog } from '../dialogs'
 import { Pager, usePages } from '../ui'
 import { errMsg } from './AssetPanels'
+import { Loading } from '../ui/Loading'
 
 const show = (v: unknown) =>
   v === undefined || v === null || v === ''
@@ -102,7 +103,7 @@ export function FeatureHistoryPanel(props: {
         </button>
       </header>
       {err && <div className="gh-alert err">{err}</div>}
-      {!versions && !err && <p className="gh-muted">{tx('Memuat riwayat…', 'Loading history…')}</p>}
+      {!versions && !err && <Loading label={tx('Memuat riwayat…', 'Loading history…')} />}
       {versions && (
         <ol className="ad-history-list">
           {pages.shown.map((v, row) => {

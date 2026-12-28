@@ -36,6 +36,7 @@ import { WidgetPalette } from './WidgetPalette'
 import '../../styles/appbuilder.css'
 import { tx } from '../../i18n'
 import { confirmDialog } from '../../components/dialogs'
+import { Loading } from '../../components/ui/Loading'
 
 type Device = 'desktop' | 'tablet' | 'phone'
 const DEVICE_WIDTH: Record<Device, number | null> = { desktop: null, tablet: 900, phone: 390 }
@@ -316,8 +317,7 @@ export function AppEditorPage() {
         </div>
       </div>
     )
-  if (!app || !asset)
-    return <div className="app-loading">{tx('Memuat editor…', 'Loading editor…')}</div>
+  if (!app || !asset) return <Loading size="page" label={tx('Memuat editor…', 'Loading editor…')} />
 
   const width = DEVICE_WIDTH[device]
 

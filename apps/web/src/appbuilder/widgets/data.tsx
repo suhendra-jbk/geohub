@@ -32,6 +32,7 @@ import { isHostedDataset, useLinkedMap } from '../linkedMap'
 import { parseLayerSource } from '../layerSource'
 import { layerFeatures } from '../../lib/layerView'
 import { useMapWidget } from './map'
+import { Loading } from '../../components/ui/Loading'
 
 const SYSTEM = /^(_|id$|fid$|objectid$|gid$)/i
 const visibleFields = (fields: FieldInfo[], pick?: string[]) =>
@@ -48,7 +49,11 @@ function Status({ status, error, source }: { status: string; error?: string; sou
       </div>
     )
   if (status === 'loading')
-    return <div className="ab-placeholder">{tx('Memuat data…', 'Loading data…')}</div>
+    return (
+      <div className="ab-placeholder">
+        <Loading label={tx('Memuat data…', 'Loading data…')} />
+      </div>
+    )
   if (status === 'error')
     return (
       <div className="ab-placeholder err">

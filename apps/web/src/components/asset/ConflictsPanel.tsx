@@ -14,6 +14,7 @@ import type { PortalAsset } from '../../types/portal'
 import { confirmDialog, errorDialog } from '../dialogs'
 import { EmptyState, Pager, usePages } from '../ui'
 import { errMsg } from './AssetPanels'
+import { Loading } from '../ui/Loading'
 
 const show = (v: unknown) =>
   v === undefined || v === null || v === ''
@@ -105,7 +106,7 @@ export function ConflictsPanel({
         )}
       </p>
       {err && <div className="gh-alert err">{err}</div>}
-      {!items && !err && <p className="gh-muted">{tx('Memuat…', 'Loading…')}</p>}
+      {!items && !err && <Loading />}
       {items && items.length === 0 && (
         <EmptyState
           icon={GitMerge}

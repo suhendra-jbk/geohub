@@ -18,6 +18,7 @@ import {
   assetFacet,
   usePaging
 } from '../../components/ui'
+import { Loading } from '../../components/ui/Loading'
 
 /** What a visitor can meet: sources of data (`datasource`) stay internal. */
 const TYPES: AssetType[] = ['map', 'app', 'dataset', 'raster', 'service', 'tile', 'file']
@@ -100,7 +101,7 @@ export function PublicHomePage() {
             </select>
           </div>
 
-          {state === 'loading' && <div className="gh-muted">{tx('Memuat…', 'Loading…')}</div>}
+          {state === 'loading' && <Loading />}
           {state === 'error' && (
             <div className="gh-alert err">
               {tx(

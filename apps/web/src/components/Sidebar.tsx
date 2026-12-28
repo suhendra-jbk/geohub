@@ -19,6 +19,7 @@ import { LayerLegend, LayerSymbol } from './LayerLegend'
 import { filterActive, layerFeatures } from '../lib/layerView'
 import type { LayerTab } from './layer-panel/LayerPanel'
 import { AssetTypeIcon, Pager, usePages, type IconType } from './ui'
+import { Loading } from './ui/Loading'
 
 interface SidebarProps {
   layers: LayerItem[]
@@ -517,7 +518,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {/* Assets */}
                 <div className="catalog-list">
                   {catalogLoading && catalog.length === 0 && (
-                    <p className="section-tip">{tx('Memuat aset…', 'Loading assets…')}</p>
+                    <Loading label={tx('Memuat aset…', 'Loading assets…')} />
                   )}
                   {!catalogLoading && filteredCatalog.length === 0 && (
                     <p className="section-tip">{t('sidebar.catalogEmpty')}</p>

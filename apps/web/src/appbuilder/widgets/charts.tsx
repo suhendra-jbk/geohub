@@ -38,6 +38,7 @@ import {
 } from '../data'
 import type { Agg, WidgetConfig, WidgetProps } from '../types'
 import { tx } from '../../i18n'
+import { Loading } from '../../components/ui/Loading'
 
 export const CHART_KINDS = [
   {
@@ -545,7 +546,11 @@ export function ChartWidget({ w }: { w: WidgetConfig }) {
       </div>
     )
   if (status === 'loading')
-    return <div className="ab-placeholder">{tx('Memuat data…', 'Loading data…')}</div>
+    return (
+      <div className="ab-placeholder">
+        <Loading label={tx('Memuat data…', 'Loading data…')} />
+      </div>
+    )
   if (status === 'error') return <div className="ab-placeholder err">{error}</div>
   if (!Object.keys(option).length)
     return (
@@ -814,6 +819,10 @@ export function GaugeWidget({ w }: { w: WidgetConfig }) {
       </div>
     )
   if (status === 'loading')
-    return <div className="ab-placeholder">{tx('Memuat data…', 'Loading data…')}</div>
+    return (
+      <div className="ab-placeholder">
+        <Loading label={tx('Memuat data…', 'Loading data…')} />
+      </div>
+    )
   return <EChart option={option} />
 }

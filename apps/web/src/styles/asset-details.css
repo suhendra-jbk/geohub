@@ -4,9 +4,6 @@
   flex-direction: column;
   gap: var(--space-5);
 }
-.ad-loading {
-  color: var(--text-3);
-}
 .ad-crumb {
   display: flex;
   align-items: center;
@@ -440,13 +437,6 @@ a.ad-layer-title:hover {
   color: var(--accent-soft-text);
   font-weight: 600;
 }
-.ad-subnav button.danger {
-  margin-top: var(--space-2);
-  color: var(--danger);
-}
-.ad-subnav button.danger.active {
-  background: var(--danger-soft);
-}
 .ad-settings-body {
   min-width: 0;
   display: flex;
@@ -492,12 +482,30 @@ a.ad-layer-title:hover {
   justify-content: flex-end;
   gap: var(--space-2);
 }
-.ad-danger {
-  border-left: 3px solid var(--danger);
-  padding-left: var(--space-4);
+/* One action: what it does, and its button at the end. */
+.ad-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
 }
-.ad-danger p {
+.ad-action > div {
+  flex: 1 1 280px;
   max-width: 620px;
+}
+.ad-action h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--text);
+  font-size: var(--text-md);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.ad-action p {
+  margin: 0;
 }
 
 @media (max-width: 1024px) {
@@ -524,9 +532,6 @@ a.ad-layer-title:hover {
   .ad-subnav button {
     white-space: nowrap;
     flex: none;
-  }
-  .ad-subnav button.danger {
-    margin-top: 0;
   }
 }
 @media (max-width: 768px) {

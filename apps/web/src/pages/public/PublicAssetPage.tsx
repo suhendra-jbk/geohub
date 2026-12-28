@@ -8,6 +8,7 @@ import { useLanguage, tx } from '../../i18n'
 import { PublicLayout } from '../../layouts/PublicLayout'
 import { EmptyState, timeAgo, assetFacet } from '../../components/ui'
 import { previewKind } from '../../lib/assetPreview'
+import { Loading } from '../../components/ui/Loading'
 import '../../styles/asset-details.css'
 
 const AssetPreviewMap = lazy(() => import('../../components/asset/AssetPreviewMap'))
@@ -54,7 +55,7 @@ export function PublicAssetPage() {
   if (!asset)
     return (
       <PublicLayout next={here}>
-        <div className="app-loading">{tx('Memuat…', 'Loading…')}</div>
+        <Loading size="page" />
       </PublicLayout>
     )
 

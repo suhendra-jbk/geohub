@@ -30,6 +30,7 @@ import {
   Star,
   Table2,
   Trash2,
+  Wrench,
   Plug,
   RefreshCw
 } from 'lucide-react'
@@ -101,6 +102,7 @@ import { LivePanel } from '../../components/datasource/LivePanel'
 import { isImported, isLiveDataset } from '../../services/api'
 import { confirmDialog, errorDialog } from '../../components/dialogs'
 import { previewKind } from '../../lib/assetPreview'
+import { Loading } from '../../components/ui/Loading'
 import '../../styles/asset-details.css'
 
 const AssetPreviewMap = lazy(() => import('../../components/asset/AssetPreviewMap'))
@@ -207,7 +209,7 @@ export function AssetDetailsPage() {
         </EmptyState>
       </div>
     )
-  if (!asset) return <div className="page ad-loading">{tx('Memuat…', 'Loading…')}</div>
+  if (!asset) return <Loading size="page" />
 
   const mine = asset.ownerId === user?.id
   const folderTitle =
@@ -935,7 +937,11 @@ function FeatureTable({
 
   if (err) return <div className="gh-alert err">{err}</div>
   if (!rows)
-    return <div className="ad-card ad-pad gh-muted">{tx('Memuat data…', 'Loading data…')}</div>
+    return (
+      <div className="ad-card">
+        <Loading label={tx('Memuat data…', 'Loading data…')} />
+      </div>
+    )
   if (rows.length === 0)
     return (
       <>
@@ -1157,7 +1163,7 @@ type Section =
   | 'relations'
   | 'conflicts'
   | 'file'
-  | 'danger'
+  | 'actions'
 
 function SettingsView(props: {
   asset: PortalAsset
@@ -1240,7 +1246,7 @@ function SettingsView(props: {
       show: manage && isData(asset)
     },
     { id: 'file', label: 'File', icon: Download, show: true },
-    { id: 'danger', label: tx('Hapus aset', 'Delete asset'), icon: Trash2, show: mine }
+    { id: 'actions', label: tx('Aksi', 'Actions'), icon: Wrench, show: mine }
   ]
   const visible = sections.filter((s) => s.show)
   const [params] = useSearchParams()
@@ -1293,7 +1299,7 @@ function SettingsView(props: {
         {visible.map(({ id, label, icon: I }) => (
           <button
             key={id}
-            className={`${active === id ? 'active' : ''} ${id === 'danger' ? 'danger' : ''}`}
+            className={active === id ? 'active' : ''}
             onClick={() => (setCurrent(id), setNotice(null))}
           >
             <I size={15} strokeWidth={1.75} /> {label}
@@ -1414,19 +1420,24 @@ function SettingsView(props: {
               />
             </>
           )}
-          {active === 'danger' && (
-            <div className="ad-danger">
-              <h2 className="ad-h">{tx('Hapus aset', 'Delete asset')}</h2>
-              <p className="gh-muted">
-                {tx(
-                  'Menghapus aset juga menghapus fitur, file, kebijakan, dan pengaturan berbaginya. Peta atau aplikasi yang memakainya akan kehilangan layer ini. Tindakan ini tidak dapat dibatalkan.',
-                  'Deleting the asset also removes its features, file, policies and sharing. Maps or apps that use it lose this layer. This cannot be undone.'
-                )}
-              </p>
-              <button className="gh-btn danger" onClick={() => void remove()}>
-                <Trash2 size={15} strokeWidth={1.75} /> {tx('Hapus aset ini', 'Delete this asset')}
-              </button>
-            </div>
+          {active === 'actions' && (
+            <>
+              <h2 className="ad-h">{tx('Aksi', 'Actions')}</h2>
+              <div className="ad-action">
+                <div>
+                  <h3>{tx('Hapus aset', 'Delete asset')}</h3>
+                  <p className="gh-muted">
+                    {tx(
+                      'Menghapus aset juga menghapus fitur, file, kebijakan, dan pengaturan berbaginya. Peta atau aplikasi yang memakainya akan kehilangan layer ini. Tindakan ini tidak dapat dibatalkan.',
+                      'Deleting the asset also removes its features, file, policies and sharing. Maps or apps that use it lose this layer. This cannot be undone.'
+                    )}
+                  </p>
+                </div>
+                <button className="gh-btn danger" onClick={() => void remove()}>
+                  <Trash2 size={15} strokeWidth={1.75} /> {tx('Hapus aset', 'Delete asset')}
+                </button>
+              </div>
+            </>
           )}
         </section>
       </div>

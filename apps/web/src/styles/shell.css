@@ -479,6 +479,10 @@
   flex: 1;
   overflow: auto;
 }
+/* Under the header there is less than a screen. */
+.shell-main > .ui-loading-page {
+  height: 100%;
+}
 
 /* ---------- page scaffolding ---------- */
 .page {

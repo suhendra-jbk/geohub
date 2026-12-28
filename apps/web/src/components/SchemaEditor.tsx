@@ -26,6 +26,7 @@ import {
 import { getLocale, tx } from '../i18n'
 import { FIELD_NAME, FIELD_TYPES, fieldTypeLabel } from '../lib/schemaFields'
 import { confirmDialog } from './dialogs'
+import { Loading } from './ui/Loading'
 import '../styles/schema.css'
 
 interface Row extends SchemaField {
@@ -429,7 +430,7 @@ export function SchemaEditor({ assetId, onSaved }: { assetId: string; onSaved?: 
     return error ? (
       <div className="gh-alert err">{error}</div>
     ) : (
-      <p className="gh-muted">{tx('Memuat skema…', 'Loading schema…')}</p>
+      <Loading label={tx('Memuat skema…', 'Loading schema…')} />
     )
 
   const fmt = (n: number) => n.toLocaleString(getLocale())

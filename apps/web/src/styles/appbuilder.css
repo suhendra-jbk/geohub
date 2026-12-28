@@ -377,6 +377,9 @@
   font-size: var(--text-sm);
   min-height: 40px;
 }
+.ab-placeholder .ui-loading {
+  padding: 0;
+}
 .ab-placeholder.err {
   color: var(--danger);
 }

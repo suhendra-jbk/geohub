@@ -14,6 +14,7 @@ import type { PortalAsset } from '../../types/portal'
 import { tx } from '../../i18n'
 import { confirmDialog, errorDialog } from '../dialogs'
 import { Pager, usePages } from '../ui'
+import { Loading } from '../ui/Loading'
 import './datasource.css'
 
 const scheduleLabel = (s: ImportSchedule): string =>
@@ -94,7 +95,7 @@ export function ImportPanel({ asset, onChanged }: { asset: PortalAsset; onChange
   }
 
   if (err) return <div className="gh-alert err">{err}</div>
-  if (!data) return <p className="gh-muted">{tx('Memuat…', 'Loading…')}</p>
+  if (!data) return <Loading />
   const last = data.runs.find((r) => r.status === 'ok' || r.status === 'error')
   return (
     <>

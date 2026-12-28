@@ -9,12 +9,14 @@ Everything is plain CSS custom properties, no CSS framework.
 | [`src/styles/tokens.css`](../apps/web/src/styles/tokens.css) | All tokens, both themes, touch sizing, base element styles |
 | [`src/styles/gh.css`](../apps/web/src/styles/gh.css) | Shared components: buttons, inputs, cards, tables, tabs, modals |
 | [`src/components/ui/index.tsx`](../apps/web/src/components/ui/index.tsx) | React primitives: `PageHeader`, `SearchInput`, `EmptyState`, `Tabs`, `StatCard`, badges, icons |
+| [`src/components/ui/Loading.tsx`](../apps/web/src/components/ui/Loading.tsx) | `<Loading>`: the wait for data or a page, as a light running along rings. `size` is `page`, `block` (default) or `inline`; `label` is for screen readers |
 | [`src/lib/breakpoints.ts`](../apps/web/src/lib/breakpoints.ts) | Breakpoints for code (`matchMedia`) |
 
 ## Rules
 
 1. **No raw values in feature CSS.** Colour, font size, spacing and radius come from tokens. A hex colour outside `tokens.css` is a bug.
 2. **Reuse a component before writing one.** Buttons are `.gh-btn` and inputs are `.input` / `.select`. Page CSS only adds layout, never a new button or input look.
+   While something loads, show `<Loading>`, never the text "Loading…". A button that is busy keeps its text (*Uploading…*).
 3. **Respect the four breakpoints.** Don't invent a fifth width.
 4. **One primary button per screen.** Other actions are `.ghost`.
 5. **Status is colour plus a label**, never colour alone.
