@@ -44,6 +44,12 @@ const AddTablePage = lazy(() =>
 const AddTileServicePage = lazy(() =>
   import('./pages/catalogue/AddTileServicePage').then((m) => ({ default: m.AddTileServicePage }))
 )
+const AddFormPage = lazy(() =>
+  import('./pages/forms/AddFormPage').then((m) => ({ default: m.AddFormPage }))
+)
+const FormBuilderPage = lazy(() =>
+  import('./pages/forms/FormBuilderPage').then((m) => ({ default: m.FormBuilderPage }))
+)
 const AddFilePage = lazy(() =>
   import('./pages/catalogue/AddFilePage').then((m) => ({ default: m.AddFilePage }))
 )
@@ -183,6 +189,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                       element={portal(<AddRasterAssetPage />)}
                     />
                     <Route path="/catalogue/asset/add-table" element={portal(<AddTablePage />)} />
+                    <Route path="/catalogue/asset/add-form" element={portal(<AddFormPage />)} />
                     <Route path="/catalogue/asset/add-file" element={portal(<AddFilePage />)} />
                     <Route
                       path="/catalogue/asset/add-tile"
@@ -220,6 +227,14 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                       element={
                         <RequireAuth>
                           <AppEditorPage />
+                        </RequireAuth>
+                      }
+                    />
+                    <Route
+                      path="/apps/form-builder/:id"
+                      element={
+                        <RequireAuth>
+                          <FormBuilderPage />
                         </RequireAuth>
                       }
                     />

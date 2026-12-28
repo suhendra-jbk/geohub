@@ -15,7 +15,9 @@ import { isComplete, pathsOf } from '../../lib/geometryEdit'
 import { tx } from '../../i18n'
 import { confirmDialog } from '../../components/dialogs'
 import { FieldSheet } from './FieldSheet'
-import { PhotoPicker } from './PhotoPicker'
+import { check, itemsOfSchema } from '../../forms/model'
+import { PhotoPicker } from '../../forms/PhotoPicker'
+import { Questions } from '../../forms/Questions'
 import { GeometryBar } from './GeometryBar'
 import type { Reshape } from './useReshape'
 import { FormPlace, useSavedForm } from './useSavedForm'
@@ -26,26 +28,6 @@ export const draftOf = (row: CachedFeature): Draft => ({
   props: { ...(row.feature.properties ?? {}) },
   seen: row
 })
-
-function inputType(f: FieldField) {
-  switch (f.dataType) {
-    case 'integer':
-    case 'decimal':
-      return 'number'
-    case 'date':
-      return 'date'
-    case 'boolean':
-      return 'checkbox'
-    default:
-      return 'text'
-  }
-}
-
-/** Few and short choices are buttons; the rest is a list. */
-const asButtons = (f: FieldField) =>
-  f.domain?.type === 'coded' &&
-  f.domain.values.length <= 5 &&
-  f.domain.values.every((v) => (v.label || String(v.code)).length <= 18)
 
 export function FeatureForm({
   dataset,
@@ -95,7 +77,7 @@ export function FeatureForm({
   const [values, setValues] = useState(resumed?.values ?? initial)
   const [photos, setPhotos] = useState<File[]>(resumed?.photos ?? [])
   const [error, setError] = useState<string | null>(null)
-  /** The fields the last attempt to save complained about. */
+  /** The questions the last attempt to save complained about. */
   const [bad, setBad] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   // The state only disables the buttons after a render; a double tap can be faster.
@@ -141,6 +123,7 @@ export function FeatureForm({
     if (dataset.fields) list = list.filter((f) => dataset.fields!.includes(f.name))
     return list
   }, [dataset, features])
+  const items = useMemo(() => itemsOfSchema(fields), [fields])
 
   const set = (k: string, v: unknown) => {
     setValues((p) => ({ ...p, [k]: v }))
@@ -148,10 +131,6 @@ export function FeatureForm({
     setBad([])
   }
 
-  const refuse = (which: FieldField[], why: string) => {
-    setBad(which.map((f) => f.name))
-    setError(why)
-  }
   useEffect(() => {
     if (bad.length) document.querySelector('.field-form .bad')?.scrollIntoView({ block: 'center' })
   }, [bad])
@@ -167,36 +146,20 @@ export function FeatureForm({
             ? tx('Garis butuh minimal 2 titik.', 'A line needs at least 2 points.')
             : tx('Poligon butuh minimal 3 titik.', 'A polygon needs at least 3 points.')
       )
-    const missing = fields.filter((f) => f.nullable === false && (values[f.name] ?? '') === '')
-    if (missing.length)
-      return refuse(
-        missing,
-        tx('Wajib diisi: {f}', 'Required: {f}', {
-          f: missing.map((m) => m.alias || m.name).join(', ')
-        })
-      )
-    const outOfRange = fields.filter((f) => {
-      if (f.domain?.type !== 'range') return false
-      const v = values[f.name]
-      if (v === undefined || v === null || v === '') return false
-      const n = Number(v)
-      return (
-        (f.domain.min != null && n < f.domain.min) || (f.domain.max != null && n > f.domain.max)
-      )
-    })
-    if (outOfRange.length)
-      return refuse(
-        outOfRange,
-        tx('Di luar rentang: {f}', 'Out of range: {f}', {
-          f: outOfRange.map((m) => m.alias || m.name).join(', ')
-        })
-      )
+    const problem = check(items, { values, files: {} })
+    if (problem) {
+      setBad(problem.bad)
+      return setError(problem.why)
+    }
     const props: Record<string, unknown> = {}
     for (const f of fields) {
       const v = values[f.name]
       if (v === undefined) continue
       props[f.name] =
-        (f.dataType === 'integer' || f.dataType === 'decimal') && v !== '' ? Number(v) : v
+        // An empty number stays empty: `Number(null)` is 0.
+        (f.dataType === 'integer' || f.dataType === 'decimal') && v !== '' && v !== null
+          ? Number(v)
+          : v
     }
     for (const [k, v] of Object.entries(values)) if (k.startsWith('_gps')) props[k] = v
     // Relation keys are filled by the parent form (hidden); sent only when creating.
@@ -322,117 +285,14 @@ export function FeatureForm({
           {tx('Dataset tanpa skema atribut.', 'Dataset has no attribute schema.')}
         </p>
       )}
-      {fields.map((f) => {
-        const t = inputType(f)
-        const wrong = bad.includes(f.name)
-        const name = (
-          <>
-            {f.alias || f.name}
-            {f.nullable === false && <b className="field-required"> *</b>}
-          </>
-        )
-        if (f.domain?.type === 'coded' && asButtons(f))
-          return (
-            <fieldset
-              key={f.name}
-              className={`field-choice ${wrong ? 'bad' : ''}`}
-              disabled={!dataset.canWrite}
-            >
-              <legend className="field-label">{name}</legend>
-              <div>
-                {f.domain.values.map((v) => {
-                  const on = String(values[f.name] ?? '') === String(v.code)
-                  return (
-                    <label key={String(v.code)} className={on ? 'on' : ''}>
-                      <input
-                        type="radio"
-                        className="sr-only"
-                        name={f.name}
-                        checked={on}
-                        onChange={() => set(f.name, v.code)}
-                        // Tapping the chosen one takes the choice back.
-                        onClick={() => on && f.nullable !== false && set(f.name, null)}
-                      />
-                      {v.label || String(v.code)}
-                    </label>
-                  )
-                })}
-              </div>
-              {f.description && <small className="muted">{f.description}</small>}
-            </fieldset>
-          )
-        return (
-          <label
-            key={f.name}
-            className={`${t === 'checkbox' ? 'check' : ''} ${wrong ? 'bad' : ''}`}
-          >
-            <span>{name}</span>
-            {f.domain?.type === 'coded' ? (
-              <select
-                disabled={!dataset.canWrite}
-                value={
-                  values[f.name] === undefined || values[f.name] === null
-                    ? ''
-                    : String(values[f.name])
-                }
-                onChange={(e) => {
-                  const hit =
-                    f.domain?.type === 'coded'
-                      ? f.domain.values.find((v) => String(v.code) === e.target.value)
-                      : undefined
-                  set(f.name, hit ? hit.code : e.target.value === '' ? null : e.target.value)
-                }}
-              >
-                <option value="">{tx('— pilih —', '— choose —')}</option>
-                {f.domain.values.map((v) => (
-                  <option key={String(v.code)} value={String(v.code)}>
-                    {v.label || String(v.code)}
-                  </option>
-                ))}
-              </select>
-            ) : t === 'checkbox' ? (
-              <input
-                type="checkbox"
-                className="field-switch"
-                disabled={!dataset.canWrite}
-                checked={Boolean(values[f.name])}
-                onChange={(e) => set(f.name, e.target.checked)}
-              />
-            ) : t === 'text' ? (
-              // Grows with long text. Enter does not add a line: on a phone that is mostly a slip.
-              <textarea
-                rows={1}
-                enterKeyHint="done"
-                aria-invalid={wrong}
-                disabled={!dataset.canWrite}
-                value={String(values[f.name] ?? '')}
-                onChange={(e) => set(f.name, e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-                  e.preventDefault()
-                  e.currentTarget.blur()
-                }}
-              />
-            ) : (
-              <input
-                type={t}
-                aria-invalid={wrong}
-                step={f.dataType === 'decimal' ? 'any' : undefined}
-                min={f.domain?.type === 'range' ? (f.domain.min ?? undefined) : undefined}
-                max={f.domain?.type === 'range' ? (f.domain.max ?? undefined) : undefined}
-                disabled={!dataset.canWrite}
-                value={
-                  values[f.name] === undefined || values[f.name] === null
-                    ? ''
-                    : String(values[f.name])
-                }
-                onChange={(e) => set(f.name, e.target.value)}
-              />
-            )}
-            {f.description && <small className="muted small">{f.description}</small>}
-          </label>
-        )
-      })}
+      <Questions
+        items={items}
+        answers={{ values, files: {} }}
+        bad={bad}
+        disabled={!dataset.canWrite}
+        onValue={set}
+        onFiles={() => {}}
+      />
       {dataset.canWrite && (
         <PhotoPicker files={photos} stored={(f) => attached.current.has(f)} onChange={setPhotos} />
       )}

@@ -8,7 +8,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - GeoHub Field: find a feature on the map by its name or any other value, also offline.
 - GeoHub Field: photos and files are shown in the form before saving, and can be taken out again. *Take a photo* opens the camera.
 - GeoHub Field: after saving, a message says whether the feature was sent, is only on this device, or needs a look.
-- API: forms, a layer of questions over a dataset, with drafts and published versions. Publishing creates the dataset or adds its columns. A field deployment can name datasets instead of a map, and bind forms to them. The Form Builder and GeoHub Field do not use this yet.
+- Form Builder: make a form from nothing, a template or a dataset, with choices stored as text or numbers, default values, dates with a time, a map for the location, required questions, conditions, photos and signatures, and a preview on a phone. GeoHub Field does not use these forms yet.
+- API: forms, a layer of questions over a dataset, with drafts and published versions. Publishing creates the dataset or adds its columns. A field deployment can name datasets instead of a map, and bind forms to them.
 - API: attachments can carry the question they answer (`question_id`).
 
 ### Changed
@@ -20,6 +21,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 ### Fixed
 - GeoHub Field: a photo or file is not attached twice when the connection is lost at the end of its upload.
 - GeoHub Field: the GPS accuracy and the time of collection are also stored for people with a column policy.
+- GeoHub Field: changing a feature no longer turns its empty numbers into 0.
+- GeoHub Field and Map Studio: a date with a time shows its time when a feature is edited, and changing the date keeps it.
 
 ## [0.18.0] - 2026-12-28
 

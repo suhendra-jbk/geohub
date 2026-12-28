@@ -1,4 +1,5 @@
-// The parts of a browser that the tested code touches.
+// The parts of a browser that the tested code touches. A test that draws components starts with
+// `// @vitest-environment happy-dom` and has a whole page instead.
 import 'fake-indexeddb/auto'
 
 const stored = new Map<string, string>()
@@ -11,6 +12,8 @@ const localStorage = {
 const define = (name: string, value: unknown) =>
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
 
-define('localStorage', localStorage)
-define('window', Object.assign(new EventTarget(), { localStorage }))
-define('navigator', { onLine: true, language: 'id' })
+if (typeof document === 'undefined') {
+  define('localStorage', localStorage)
+  define('window', Object.assign(new EventTarget(), { localStorage }))
+  define('navigator', { onLine: true, language: 'id' })
+}

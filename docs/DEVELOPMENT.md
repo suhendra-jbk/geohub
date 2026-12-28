@@ -50,7 +50,7 @@ GEOHUB_E2E_URL=http://127.0.0.1:8080 GEOHUB_E2E_PASSWORD=... cargo test -p geohu
 # optional: also run the checks that need direct database access
 GEOHUB_E2E_DB_URL=postgres://geohub:...@127.0.0.1:5432/geohub
 
-cd apps/web && npm run typecheck && npm test && npm run build   # npm test: Vitest, logic only (sync, snapping, geometry)
+cd apps/web && npm run typecheck && npm test && npm run build   # npm test: Vitest, mostly logic (sync, snapping, geometry), and the forms of GeoHub Field
 cd apps/web && npm run format                          # Prettier, write; config in apps/web/.prettierrc
 ```
 

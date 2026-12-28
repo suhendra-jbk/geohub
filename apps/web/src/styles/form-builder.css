@@ -1,0 +1,403 @@
+/* Form Builder (pages/forms). The form inside the preview has the look of field.css. */
+
+/* ---- new form: where to start */
+.fm-starts {
+  display: grid;
+  gap: var(--space-2);
+}
+.fm-start {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  min-height: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  cursor: pointer;
+}
+.fm-start.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.fm-start input {
+  margin-top: 3px;
+}
+.fm-start > span {
+  display: grid;
+  gap: var(--space-0-5);
+}
+.fm-start > span > span {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+/* ---- the editor has the layout of the App Builder (appbuilder.css) */
+.fm-topbar h1 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fm-alerts:not(:empty) {
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.fm-required {
+  color: var(--danger);
+}
+
+/* ---- left: the types of questions */
+.fm-shell .ab-palette-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Where a dragged question lands. */
+.fm-canvas > :is(.drop-before, .drop-after)::before {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: -2px;
+  right: 0;
+  left: 0;
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.fm-canvas > .drop-after::before {
+  top: auto;
+  bottom: -2px;
+}
+
+/* ---- middle: the form on a phone, 390px wide */
+.fm-phone {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 406px;
+  min-height: min(780px, 100%);
+  margin: 0 auto;
+  /* Not `hidden`: the note about a refused save has to stick to the top of the stage. */
+  overflow: clip;
+  border: 8px solid var(--border-strong);
+  border-radius: 36px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-lg);
+}
+.fm-phone > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 60px;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.fm-phone > header strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fm-phone .field-btn {
+  height: 44px;
+}
+.fm-phone .field-form {
+  flex: none;
+  padding-top: var(--space-3);
+  overflow: visible;
+}
+.fm-place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-2);
+  font-size: var(--text-md);
+}
+.fm-canvas > .fm-empty {
+  position: relative;
+  padding: var(--space-8) var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-2);
+  font-size: var(--text-md);
+  text-align: center;
+}
+.fm-canvas {
+  /* All of the phone takes a question that is dropped. */
+  flex: 1;
+  margin: 0;
+  padding: var(--space-5) var(--space-2) var(--space-2);
+  list-style: none;
+}
+.fm-item {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+}
+.fm-item .field-form {
+  padding: var(--space-2) var(--space-2);
+}
+.fm-canvas .fm-item .field-form > * {
+  margin-bottom: 0;
+}
+.fm-item:hover {
+  border-color: var(--border-strong);
+}
+.fm-item.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+/* Over the question, which cannot be filled in here. */
+.fm-item-hit {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.fm-item-hit:focus-visible {
+  outline: 3px solid var(--ring);
+}
+.fm-marks {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.fm-when {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: var(--text-xs);
+  line-height: 20px;
+}
+.fm-warn {
+  color: var(--danger);
+}
+.fm-tools {
+  position: absolute;
+  z-index: 2;
+  top: -16px;
+  right: var(--space-3);
+  display: flex;
+  padding: var(--space-0-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.fm-tools button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.fm-tools button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.fm-tools button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.fm-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 100%;
+}
+.fm-preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 406px;
+  margin: 0 auto;
+}
+
+/* ---- right: the properties */
+.fm-properties {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.fm-properties .gh-alert {
+  margin: 0;
+}
+.fm-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.fm-panel-foot > .fm-remove {
+  color: var(--danger);
+}
+.fm-panel-title {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.fm-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2-5);
+}
+.ds-form label.fm-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+.ds-form label.fm-check input {
+  width: auto;
+}
+.fm-label {
+  font-size: var(--text-base);
+}
+.fm-choices,
+.fm-conditions {
+  display: grid;
+  gap: var(--space-2);
+}
+.fm-choices p,
+.fm-conditions p {
+  margin: 0;
+}
+.fm-choice,
+.fm-choice-head {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 28px;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+.fm-choice input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.fm-properties .fm-note {
+  margin: 0;
+}
+.fm-choice-head {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.fm-condition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+.fm-condition > :is(select, input) {
+  grid-column: 1;
+}
+.fm-condition > button {
+  grid-row: 1;
+  grid-column: 2;
+}
+.fm-add-small {
+  justify-self: start;
+}
+
+/* ---- publishing */
+.fm-problems {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.fm-problems button,
+.fm-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.fm-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* ---- targets for a finger where the panels lie over the form */
+@media (max-width: 1100px) {
+  .fm-shell :is(.ui-icon-btn, .gh-btn, .ab-side-open),
+  .fm-shell .ab-topbar-mid button,
+  .fm-tools button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .fm-shell .ab-palette-item,
+  .ds-form label.fm-check {
+    min-height: 44px;
+  }
+  .fm-choice,
+  .fm-choice-head {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 44px;
+  }
+  .fm-condition {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .fm-tools {
+    top: -28px;
+  }
+  .fm-canvas {
+    padding-top: var(--space-8);
+  }
+  .ab-stage:has(.fm-phone.editing) {
+    padding-top: 68px;
+  }
+}
+@media (max-width: 767px) {
+  .fm-phone {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+  }
+  .fm-topbar .ab-saved {
+    display: inline;
+  }
+}
+@media (max-width: 600px) {
+  .ab-topbar.fm-topbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fm-topbar h1 {
+    flex: 1;
+  }
+  .fm-topbar > .ab-topbar-mid {
+    grid-row: auto;
+  }
+  .fm-topbar .ab-seg,
+  .fm-topbar .ab-seg button,
+  .fm-topbar .ab-topbar-end > .gh-btn {
+    flex: 1;
+  }
+}
