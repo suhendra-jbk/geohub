@@ -4,8 +4,11 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   ChevronRight,
+  CloudOff,
   Download,
+  Info,
   RefreshCw,
   UploadCloud,
   X
@@ -13,6 +16,7 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { Avatar, EnvBadge, Logo } from '../../components/ui'
+import { Loading } from '../../components/ui/Loading'
 import { useAuth } from '../../auth'
 import { useBranding } from '../../branding'
 import { db, type ConflictRecord, type DatasetMeta, type DeploymentMeta } from '../../field/db'
@@ -66,7 +70,7 @@ export function FieldPage() {
   const [areas, setAreas] = useState<Record<string, BasemapAreas>>({})
   const [issues, setIssues] = useState<ConflictRecord[]>([])
   const [busy, setBusy] = useState<{ id: string; done: number; total: number } | null>(null)
-  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null)
+  const [msg, setMsg] = useState<{ text: string; err?: boolean; done?: boolean } | null>(null)
 
   const reload = useCallback(async () => {
     try {
@@ -119,6 +123,7 @@ export function FieldPage() {
       const states = Object.values(d.datasets)
       const missing = states.filter((s) => s !== 'ready').length
       setMsg({
+        done: !missing,
         text: missing
           ? tx(
               '“{t}” diunduh, tetapi {n} layer tidak bisa dipakai offline. Lihat daftar layer di peta.',
@@ -163,7 +168,7 @@ export function FieldPage() {
             ),
             err: true
           }
-        : { text: tx('“{t}” tersinkron.', '“{t}” is synced.', { t: d.title }) }
+        : { done: true, text: tx('“{t}” tersinkron.', '“{t}” is synced.', { t: d.title }) }
     )
   }
 
@@ -187,6 +192,13 @@ export function FieldPage() {
       )}
       {msg && (
         <button className={`field-note ${msg.err ? 'err' : ''}`} onClick={() => setMsg(null)}>
+          {msg.err ? (
+            <AlertTriangle size={18} strokeWidth={1.75} />
+          ) : msg.done ? (
+            <CheckCircle2 size={18} strokeWidth={1.75} />
+          ) : (
+            <Info size={18} strokeWidth={1.75} />
+          )}
           <span className="grow">{msg.text}</span>
           <X size={16} strokeWidth={1.75} />
         </button>
@@ -207,16 +219,17 @@ export function FieldPage() {
           hand={hand}
           snapping={snapping}
           onChanged={() => void reload()}
-          onMessage={(text) => setMsg({ text })}
+          onMessage={(text, done) => setMsg({ text, done })}
         />
         {notices}
       </div>
     )
 
+  const home = !activeId && !showIssues && !showUnsent && !showAccount
   return (
     <div className="field-root">
       <header className="field-header">
-        {activeId || showIssues || showUnsent || showAccount ? (
+        {!home ? (
           <>
             <Link
               to="/field"
@@ -245,15 +258,17 @@ export function FieldPage() {
             <EnvBadge />
           </Link>
         )}
-        <button
-          className="field-icon"
-          disabled={!online || sync?.running}
-          onClick={() => void syncAll()}
-          title={tx('Sinkronkan', 'Sync')}
-          aria-label={tx('Sinkronkan', 'Sync')}
-        >
-          <RefreshCw size={18} strokeWidth={1.75} className={sync?.running ? 'spin' : ''} />
-        </button>
+        {!home && (
+          <button
+            className="field-icon"
+            disabled={!online || sync?.running}
+            onClick={() => void syncAll()}
+            title={tx('Sinkronkan', 'Sync')}
+            aria-label={tx('Sinkronkan', 'Sync')}
+          >
+            <RefreshCw size={18} strokeWidth={1.75} className={sync?.running ? 'spin' : ''} />
+          </button>
+        )}
         {!showAccount && user && (
           <Link
             to="/field?view=account"
@@ -270,7 +285,7 @@ export function FieldPage() {
         {showIssues ? (
           <IssuesTab
             issues={issues}
-            titleOf={(x) => datasets.find((m) => m.id === x)?.title}
+            datasetOf={(x) => datasets.find((m) => m.id === x)}
             onChanged={reload}
           />
         ) : showUnsent ? (
@@ -324,44 +339,72 @@ export function FieldPage() {
               </button>
             </div>
           )
+        ) : !deployments ? (
+          <Loading />
         ) : (
           <>
-            <div className="field-summary">
-              <i className={`field-dot ${online ? 'on' : 'off'}`} />
-              <span className="grow">
-                {online ? 'Online' : 'Offline'} ·{' '}
-                {sync?.running
-                  ? tx('sinkron…', 'syncing…')
-                  : unsent.length
-                    ? tx('ada perubahan belum terkirim', 'changes not sent')
-                    : tx('semua perubahan terkirim', 'all changes sent')}
-              </span>
-              <span className="muted">{fmtTime(sync?.lastSync ?? null)}</span>
+            <div className="field-status">
+              <div className="field-status-head">
+                <span
+                  className={`field-card-icon ${!online ? 'off' : unsent.length || issues.length ? 'wait' : ''}`}
+                >
+                  {!online ? (
+                    <CloudOff size={22} strokeWidth={1.5} />
+                  ) : unsent.length || issues.length ? (
+                    <UploadCloud size={22} strokeWidth={1.5} />
+                  ) : (
+                    <CheckCircle2 size={22} strokeWidth={1.5} />
+                  )}
+                </span>
+                <span className="grow">
+                  <strong>
+                    {sync?.running
+                      ? tx('Menyinkronkan…', 'Syncing…')
+                      : unsent.length || issues.length
+                        ? tx('Ada yang belum beres', 'Not everything is sent')
+                        : tx('Semua perubahan terkirim', 'All changes sent')}
+                  </strong>
+                  <span className="field-state">
+                    <i className={`field-dot ${online ? 'on' : 'off'}`} />
+                    {online ? 'Online' : 'Offline'}
+                    {sync?.lastSync && ` · ${fmtTime(sync.lastSync)}`}
+                  </span>
+                </span>
+                <button
+                  className="field-icon outlined"
+                  disabled={!online || sync?.running}
+                  onClick={() => void syncAll()}
+                  title={tx('Sinkronkan', 'Sync')}
+                  aria-label={tx('Sinkronkan', 'Sync')}
+                >
+                  <RefreshCw size={18} strokeWidth={1.75} className={sync?.running ? 'spin' : ''} />
+                </button>
+              </div>
+              {unsent.length > 0 && (
+                <Link to="/field?view=unsent" className="field-status-row">
+                  <UploadCloud size={18} strokeWidth={1.75} />
+                  <span className="grow">
+                    {tx('{n} perubahan belum terkirim', '{n} changes not sent', {
+                      n: unsent.length
+                    })}
+                  </span>
+                  <ChevronRight size={16} strokeWidth={1.75} />
+                </Link>
+              )}
+              {issues.length > 0 && (
+                <Link to="/field?view=issues" className="field-status-row warn">
+                  <AlertTriangle size={18} strokeWidth={1.75} />
+                  <span className="grow">
+                    {tx('{n} perubahan perlu diperiksa', '{n} changes need a look', {
+                      n: issues.length
+                    })}
+                  </span>
+                  <ChevronRight size={16} strokeWidth={1.75} />
+                </Link>
+              )}
             </div>
-            {unsent.length > 0 && (
-              <Link to="/field?view=unsent" className="field-alert info">
-                <UploadCloud size={18} strokeWidth={1.75} />
-                <span className="grow">
-                  {tx('{n} perubahan belum terkirim', '{n} changes not sent', {
-                    n: unsent.length
-                  })}
-                </span>
-                <ChevronRight size={16} strokeWidth={1.75} />
-              </Link>
-            )}
-            {issues.length > 0 && (
-              <Link to="/field?view=issues" className="field-alert">
-                <AlertTriangle size={18} strokeWidth={1.75} />
-                <span className="grow">
-                  {tx('{n} perubahan perlu diperiksa', '{n} changes need a look', {
-                    n: issues.length
-                  })}
-                </span>
-                <ChevronRight size={16} strokeWidth={1.75} />
-              </Link>
-            )}
             <MapsTab
-              deployments={deployments ?? []}
+              deployments={deployments}
               legacy={legacy}
               unsent={(d) => unsentOf(d).length}
               areas={areas}

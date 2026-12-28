@@ -54,8 +54,13 @@ export function GeometryBar({
         </div>
       )}
       {!shape.live ? (
-        <button className="field-btn ghost" disabled={disabled} onClick={onStart}>
-          <PenLine size={16} strokeWidth={1.75} /> {tx('Ubah geometri', 'Edit geometry')}
+        <button
+          className="field-btn ghost"
+          disabled={disabled}
+          onClick={onStart}
+          aria-label={tx('Ubah geometri', 'Edit geometry')}
+        >
+          <PenLine size={16} strokeWidth={1.75} /> {tx('Ubah', 'Edit')}
         </button>
       ) : (
         <div className="field-geometry-tools">

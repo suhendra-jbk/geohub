@@ -13,7 +13,7 @@ import {
 } from './db'
 import { chooseFavorite, downloadDeployment, isFavorite, removeDeployment } from './deployments'
 import { attach, deleteFeature, discardQueued, saveFeature, subscribe, syncAll } from './sync'
-import { listUnsent } from './unsent'
+import { listUnsent, outcomeOf } from './unsent'
 
 vi.mock('../services/api/assets', async (original) => ({
   ...(await original<typeof import('../services/api/assets')>()),
@@ -156,6 +156,17 @@ describe('changes made by someone else', () => {
 })
 
 describe('refused edits', () => {
+  it('tells what came of a saved feature', async () => {
+    await edit('hidran', 'h1', { kondisi: 'Rusak' })
+    expect(await outcomeOf('h1')).toBe('waiting')
+    await syncAll()
+    expect(await outcomeOf('h1')).toBe('sent')
+    await edit('hidran', 'h1', { kondisi: 'Baik' })
+    server.write('hidran', 'h1', { nama: 'Lain' })
+    await syncAll()
+    expect(await outcomeOf('h1')).toBe('issue')
+  })
+
   it('keeps a refused row and sends it when it is allowed', async () => {
     server.datasets.get('hidran')!.denied.add('h1')
     await edit('hidran', 'h1', { kondisi: 'Rusak' })

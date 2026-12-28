@@ -30,6 +30,15 @@ export interface UnsentItem {
   at: string
 }
 
+/** What came of a saved feature after a sync: on the server, still here, or stopped by a problem. */
+export async function outcomeOf(featureId: string): Promise<'sent' | 'waiting' | 'issue'> {
+  if ((await db.all<ConflictRecord>('conflicts')).some((c) => c.id === featureId)) return 'issue'
+  const queued =
+    (await db.all<QueuedOp>('queue')).some((q) => q.id === featureId) ||
+    (await db.all<PendingBlob>('blobs')).some((b) => b.featureId === featureId)
+  return queued ? 'waiting' : 'sent'
+}
+
 /** Everything waiting to be sent, newest first. */
 export async function listUnsent(): Promise<UnsentItem[]> {
   const metas = new Map((await db.all<DatasetMeta>('datasets')).map((m) => [m.id, m]))

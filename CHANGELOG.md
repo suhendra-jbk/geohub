@@ -5,12 +5,18 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- GeoHub Field: find a feature on the map by its name or any other value, also offline.
+- GeoHub Field: photos and files are shown in the form before saving, and can be taken out again. *Take a photo* opens the camera.
+- GeoHub Field: after saving, a message says whether the feature was sent, is only on this device, or needs a look.
 - App Builder: the order of the widgets on a phone can be set with up and down buttons in the app settings.
 - App Builder: widgets can be searched, and selected with the keyboard. The top bar says whether the app is saved.
 - Databases and external services: *Import as dataset* is back. The dataset is view-only and read directly from the source each time it is opened, so it needs no key and nothing is copied. Its geometry is found automatically, or chosen from a GeoJSON column, longitude/latitude columns, or WKT or WKB text; without any, the dataset is a table.
 - App Builder: the logo in the header and the image widget can be uploaded (PNG, JPEG, WebP or SVG), besides linked. Large images are made smaller. The image is kept in the app, so everyone who can open the app sees it.
 
 ### Changed
+- GeoHub Field: new look. The list of maps starts with one card that says whether everything is sent. On the map, layers and legend are one panel, and the compass only shows when the map is turned or tilted.
+- GeoHub Field: up to five short choices are buttons instead of a list, long text is fully visible while typing, and fields that stop a save are marked.
+- GeoHub Field: a feature shows the labels of choices instead of their codes, and *Sync issues* lists what was entered instead of raw data.
 - Asset settings: *Delete asset* is now under *Actions*.
 - While a page, list or widget loads, a light runs along three rings instead of the text *Loading…*. It stands still for people who turned animations off, and screen readers still hear what is loading.
 - App Builder: making a widget wider makes the widgets beside it narrower, and stops when they are at their smallest. They used to move below.

@@ -15,6 +15,7 @@ import { isComplete, pathsOf } from '../../lib/geometryEdit'
 import { tx } from '../../i18n'
 import { confirmDialog } from '../../components/dialogs'
 import { FieldSheet } from './FieldSheet'
+import { PhotoPicker } from './PhotoPicker'
 import { GeometryBar } from './GeometryBar'
 import type { Reshape } from './useReshape'
 import { FormPlace, useSavedForm } from './useSavedForm'
@@ -39,6 +40,12 @@ function inputType(f: FieldField) {
       return 'text'
   }
 }
+
+/** Few and short choices are buttons; the rest is a list. */
+const asButtons = (f: FieldField) =>
+  f.domain?.type === 'coded' &&
+  f.domain.values.length <= 5 &&
+  f.domain.values.every((v) => (v.label || String(v.code)).length <= 18)
 
 export function FeatureForm({
   dataset,
@@ -88,6 +95,8 @@ export function FeatureForm({
   const [values, setValues] = useState(resumed?.values ?? initial)
   const [photos, setPhotos] = useState<File[]>(resumed?.photos ?? [])
   const [error, setError] = useState<string | null>(null)
+  /** The fields the last attempt to save complained about. */
+  const [bad, setBad] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   // The state only disables the buttons after a render; a double tap can be faster.
   const busy = useRef(false)
@@ -136,7 +145,16 @@ export function FeatureForm({
   const set = (k: string, v: unknown) => {
     setValues((p) => ({ ...p, [k]: v }))
     setError(null)
+    setBad([])
   }
+
+  const refuse = (which: FieldField[], why: string) => {
+    setBad(which.map((f) => f.name))
+    setError(why)
+  }
+  useEffect(() => {
+    if (bad.length) document.querySelector('.field-form .bad')?.scrollIntoView({ block: 'center' })
+  }, [bad])
 
   const save = async () => {
     if (busy.current) return
@@ -149,11 +167,10 @@ export function FeatureForm({
             ? tx('Garis butuh minimal 2 titik.', 'A line needs at least 2 points.')
             : tx('Poligon butuh minimal 3 titik.', 'A polygon needs at least 3 points.')
       )
-    const missing = fields.filter(
-      (f) => f.nullable === false && (values[f.name] === undefined || values[f.name] === '')
-    )
+    const missing = fields.filter((f) => f.nullable === false && (values[f.name] ?? '') === '')
     if (missing.length)
-      return setError(
+      return refuse(
+        missing,
         tx('Wajib diisi: {f}', 'Required: {f}', {
           f: missing.map((m) => m.alias || m.name).join(', ')
         })
@@ -168,7 +185,8 @@ export function FeatureForm({
       )
     })
     if (outOfRange.length)
-      return setError(
+      return refuse(
+        outOfRange,
         tx('Di luar rentang: {f}', 'Out of range: {f}', {
           f: outOfRange.map((m) => m.alias || m.name).join(', ')
         })
@@ -306,12 +324,49 @@ export function FeatureForm({
       )}
       {fields.map((f) => {
         const t = inputType(f)
+        const wrong = bad.includes(f.name)
+        const name = (
+          <>
+            {f.alias || f.name}
+            {f.nullable === false && <b className="field-required"> *</b>}
+          </>
+        )
+        if (f.domain?.type === 'coded' && asButtons(f))
+          return (
+            <fieldset
+              key={f.name}
+              className={`field-choice ${wrong ? 'bad' : ''}`}
+              disabled={!dataset.canWrite}
+            >
+              <legend className="field-label">{name}</legend>
+              <div>
+                {f.domain.values.map((v) => {
+                  const on = String(values[f.name] ?? '') === String(v.code)
+                  return (
+                    <label key={String(v.code)} className={on ? 'on' : ''}>
+                      <input
+                        type="radio"
+                        className="sr-only"
+                        name={f.name}
+                        checked={on}
+                        onChange={() => set(f.name, v.code)}
+                        // Tapping the chosen one takes the choice back.
+                        onClick={() => on && f.nullable !== false && set(f.name, null)}
+                      />
+                      {v.label || String(v.code)}
+                    </label>
+                  )
+                })}
+              </div>
+              {f.description && <small className="muted">{f.description}</small>}
+            </fieldset>
+          )
         return (
-          <label key={f.name} className={t === 'checkbox' ? 'check' : ''}>
-            <span>
-              {f.alias || f.name}
-              {f.nullable === false && ' *'}
-            </span>
+          <label
+            key={f.name}
+            className={`${t === 'checkbox' ? 'check' : ''} ${wrong ? 'bad' : ''}`}
+          >
+            <span>{name}</span>
             {f.domain?.type === 'coded' ? (
               <select
                 disabled={!dataset.canWrite}
@@ -338,13 +393,30 @@ export function FeatureForm({
             ) : t === 'checkbox' ? (
               <input
                 type="checkbox"
+                className="field-switch"
                 disabled={!dataset.canWrite}
                 checked={Boolean(values[f.name])}
                 onChange={(e) => set(f.name, e.target.checked)}
               />
+            ) : t === 'text' ? (
+              // Grows with long text. Enter does not add a line: on a phone that is mostly a slip.
+              <textarea
+                rows={1}
+                enterKeyHint="done"
+                aria-invalid={wrong}
+                disabled={!dataset.canWrite}
+                value={String(values[f.name] ?? '')}
+                onChange={(e) => set(f.name, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                  e.preventDefault()
+                  e.currentTarget.blur()
+                }}
+              />
             ) : (
               <input
                 type={t}
+                aria-invalid={wrong}
                 step={f.dataType === 'decimal' ? 'any' : undefined}
                 min={f.domain?.type === 'range' ? (f.domain.min ?? undefined) : undefined}
                 max={f.domain?.type === 'range' ? (f.domain.max ?? undefined) : undefined}
@@ -362,23 +434,7 @@ export function FeatureForm({
         )
       })}
       {dataset.canWrite && (
-        <label>
-          <span>{tx('Foto / lampiran', 'Photo / attachment')}</span>
-          <input
-            type="file"
-            accept="image/*,audio/*,application/pdf"
-            capture="environment"
-            multiple
-            onChange={(e) => setPhotos(Array.from(e.target.files ?? []))}
-          />
-          {photos.length > 0 && (
-            <span className="muted small">
-              {tx('{n} file akan diunggah saat sinkron', '{n} files will be uploaded on sync', {
-                n: photos.length
-              })}
-            </span>
-          )}
-        </label>
+        <PhotoPicker files={photos} stored={(f) => attached.current.has(f)} onChange={setPhotos} />
       )}
       {(dataset.relations ?? []).map((r) =>
         draft.id ? (
