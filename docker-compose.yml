@@ -2,10 +2,11 @@
 #   cp .env.example .env.local   # development: npm run dev (docs/DEVELOPMENT.md)
 #   cp .env.example .env         # staging and production: with docker-compose.prod.yml (docs/DEPLOYMENT.md)
 #
-# Services: db (PostGIS) · storage (RustFS, S3-compatible) · api (Rust) · web (Caddy, static PWA)
+# Services: db (PostGIS) · storage (RustFS, S3-compatible) · api (Rust) · web (Vite dev server)
 # Start order: db and storage healthy -> api healthy (migrations done) -> web.
 # All ports are published for development, and web passes the API paths on to api. In staging and production
-# docker-compose.prod.yml closes them again: only its HTTPS `proxy` is reachable (docs/DEPLOYMENT.md).
+# docker-compose.prod.yml closes them again, only its HTTPS `proxy` is reachable, and web is the built app
+# served by Caddy (docs/DEPLOYMENT.md).
 # Storage is published because browsers upload/download with presigned URLs; behind the proxy it gets a
 # host of its own instead.
 
@@ -130,19 +131,27 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME:-geohub}-web
     build:
       context: apps/web
+      target: dev # the released image is the last stage: the built app on Caddy
       secrets: [extra_ca]
-      args:
-        APP_VERSION: ${APP_VERSION:-}
-      labels:
-        org.opencontainers.image.version: ${APP_VERSION:-0.17.0}
-      tags: ["geohub/web:latest"]
-    image: geohub/web:${APP_VERSION:-0.17.0}
+    image: geohub/web:dev
     <<: *restart
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8080
     depends_on:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${WEB_PORT:-5173}:8080"
+      - "127.0.0.1:${WEB_PORT:-5173}:5173"
+    # `npm run dev:watch` copies changes into the container, where Vite reloads them.
+    develop:
+      watch:
+        - path: apps/web
+          action: sync
+          target: /app
+          initial_sync: true
+          ignore: [node_modules/, dist/, package.json, package-lock.json]
+        - path: apps/web/package-lock.json
+          action: rebuild
 
 volumes:
   pgdata:

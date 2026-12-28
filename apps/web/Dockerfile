@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM node:24-alpine AS build
+FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Optional extra CA for TLS-inspecting proxies (never disable TLS verification):
@@ -8,6 +8,18 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     --mount=type=cache,target=/root/.npm \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi && \
     npm ci --no-audit --no-fund
+
+# Development only (docker-compose.yml): the Vite dev server, with hot reload.
+FROM deps AS dev
+# Vite keeps its cache in node_modules/.vite; `docker compose watch` writes the sources as this user.
+RUN chown node:node /app /app/node_modules
+COPY --chown=node:node . .
+USER node
+EXPOSE 5173
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --start-interval=1s CMD wget -qO- http://127.0.0.1:5173/ >/dev/null || exit 1
+CMD ["npm", "run", "dev"]
+
+FROM deps AS build
 COPY . .
 ARG APP_VERSION=""
 ENV VITE_APP_VERSION=${APP_VERSION}
