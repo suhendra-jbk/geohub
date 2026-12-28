@@ -115,7 +115,8 @@ const Frame = memo(function Frame({
             <GripVertical size={12} /> {w.title || def.label}
           </div>
           {selected && (
-            <div className="ab-cell-actions">
+            // The grid item selects its widget on click, which would undo what a button selects.
+            <div className="ab-cell-actions" onClick={(e) => e.stopPropagation()}>
               {onSettings && (
                 <button
                   title={tx('Pengaturan', 'Settings')}

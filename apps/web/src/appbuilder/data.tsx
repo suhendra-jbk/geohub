@@ -16,6 +16,7 @@ import { fetchAsset, fetchFeatures } from '../services/api'
 import type { PortalAsset } from '../types/portal'
 import type { Agg } from './types'
 import { getLocale, tx } from '../i18n'
+import { isYear } from '../lib/layerView'
 import { fetchLayerSource, parseLayerSource } from './layerSource'
 
 export type FieldType = 'number' | 'string' | 'boolean' | 'date'
@@ -436,9 +437,10 @@ export function formatNumber(v: number, decimals?: number, compact = false): str
   ).format(v)
 }
 
-export function formatValue(v: unknown): string {
+/** A value as text. The name of its field tells a year (2022) from a quantity (2.022). */
+export function formatValue(v: unknown, field: string): string {
   if (v === null || v === undefined || v === '') return '–'
-  if (typeof v === 'number') return formatNumber(v)
+  if (typeof v === 'number') return isYear(v, { name: field }) ? String(v) : formatNumber(v)
   if (typeof v === 'boolean') return v ? tx('Ya', 'Yes') : tx('Tidak', 'No')
   if (typeof v === 'string' && DATE_RE.test(v)) {
     const d = new Date(v)
