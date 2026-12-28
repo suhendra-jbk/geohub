@@ -1,5 +1,6 @@
-# GeoHub web: the built PWA, served as static files. Reached only through the proxy service,
-# which routes /api, /ogc and /health to the API and terminates TLS.
+# GeoHub web: the built PWA, served as static files, with the API paths passed on to the API.
+# In development this is the front door. In staging and production it is reached only through the proxy
+# service (deploy/Caddyfile), which terminates TLS and sends the API paths to the API itself.
 {
 	admin off
 	auto_https off
@@ -9,8 +10,14 @@
 	root * /srv
 	header -Server
 
+	@api path /api/* /ogc /ogc/* /health
+	handle @api {
+		reverse_proxy api:8080
+	}
+
 	# Security headers (API responses carry their own).
-	header {
+	@app not path /api/* /ogc /ogc/* /health
+	header @app {
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data: https:; connect-src 'self' data: https: http:; worker-src 'self' blob:; child-src blob:; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"

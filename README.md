@@ -34,9 +34,8 @@ Terms used in GeoHub and their ArcGIS Online equivalents are in
 ```sh
 git clone <geohub-url> geohub
 cd geohub
-cp .env.example .env.local   # change every secret; set GEOHUB_ADMIN_PASSWORD (≥12 characters)
-npm run infra:up          # db and storage in Docker
-npm run dev               # API (cargo) and web (Vite) on the host; needs Rust and Node 24
+cp .env.example .env.local   # set APP_ENV=development, change every secret, set GEOHUB_ADMIN_PASSWORD (≥12 characters)
+npm run dev                  # builds and starts everything in Docker; the first build takes several minutes
 ```
 
 - Web: <http://localhost:5173> (log in with `GEOHUB_ADMIN_USERNAME` / `GEOHUB_ADMIN_PASSWORD`)

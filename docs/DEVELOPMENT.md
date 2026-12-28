@@ -4,44 +4,42 @@
 
 Two env files, both from `.env.example` and both ignored by git: **`.env.local`** for development on your machine, **`.env`** for the containers of staging and production (what `docker compose` reads on its own).
 
-Two ways to run the stack. Both need Docker for PostGIS and object storage.
-
-**Everything in containers** (closest to production, no Rust or Node toolchain needed). The stack has no plain-http front door: the app is reached through the HTTPS `proxy` of `docker-compose.prod.yml`, exactly as in staging. Set `SITE_ADDRESS`, `S3_SITE_ADDRESS`, `PROXY_TLS`, the three `https://` URLs and `GEOHUB_PULL_POLICY=build` in `.env` as described in [DEPLOYMENT.md](DEPLOYMENT.md) (*Staging on one machine*), then:
+Everything runs in containers, so Docker is the only thing you need:
 
 ```sh
-cp .env.example .env                                  # first time: set the secrets
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build api web   # after code changes
+cp .env.example .env.local   # first time: APP_ENV=development, every secret, GEOHUB_ADMIN_PASSWORD
+npm run dev                  # build and start; the same command again after code changes
+npm run dev:logs             # follow the API and web logs
+npm run dev:stop             # stop; the data stays in the volumes
 ```
 
-The compose project name (`COMPOSE_PROJECT_NAME`, default `geohub`) names the containers (`<name>-db`, `-storage`, `-api`, `-web`, `-proxy`) and the volumes (`<name>_pgdata`, ...). To run two stacks on one machine, give each its own `COMPOSE_PROJECT_NAME`, ports and secrets (for example `geohub-dev` and `geohub-stg`, each with its own env file: `docker compose --env-file <file> ...`). Changing the name of an existing stack makes compose use new, empty volumes, so copy the data over first. For the end-to-end tests against a stack with another name, set `GEOHUB_E2E_API_CONTAINER` to its API container.
+Without npm: `docker compose --env-file .env.local up -d --build --wait`. Always pass `--env-file .env.local`, or compose reads `.env`, which is staging's or production's.
 
-The images are tagged with the version in `docker-compose.yml` (`geohub/api:X.Y.Z`). The web app is a PWA, so after a rebuild clear the service worker (or hard refresh) to see the new build.
+| Service | Container | Address | Port setting | Starts after |
+|---|---|---|---|---|
+| `db` | `<name>-db` | `localhost:5432` | `DB_PORT` | |
+| `storage` | `<name>-storage` | <http://localhost:9000> | `STORAGE_PORT` | |
+| `api` | `<name>-api` | <http://localhost:8080> | `API_PORT` | `db` and `storage` are healthy |
+| `web` | `<name>-web` | <http://localhost:5173> | `WEB_PORT` | `api` is healthy: migrations are done |
 
-**API and web on the host** (fast edit loop). One command starts `db` and `storage` with compose, then the API (`cargo run`) and, once the API answers, the web app (Vite), with prefixed logs:
+- `web` serves the built app and passes `/api`, `/ogc` and `/health` on to `api`, so the browser needs one address only. Staging and production close these ports and put the HTTPS `proxy` in front, see [DEPLOYMENT.md](DEPLOYMENT.md).
+- When `api` does not become healthy, `web` is not started: read `npm run dev:logs`.
+- The first build of the API takes several minutes. `CARGO_PROFILE=ci` in `.env.local` builds faster and runs slower.
+- Inside a container, `localhost` is the container itself. A data source in the development database uses the host `db`, one on your machine `host.docker.internal`.
+- The web app is a PWA, so after a rebuild reload once or twice (or clear the service worker) to see the new build.
+
+**Hot reload for the web app** (needs Node 24): stop the `web` container and run Vite in its place. It uses the same port and passes the same paths on to the API container.
 
 ```sh
-node scripts/dev.mjs      # or: npm run dev
+docker compose --env-file .env.local stop web
+cd apps/web && npm ci && npm run dev
 ```
 
-The root `package.json` only holds shortcuts (no dependencies, no version): `npm run dev`, `npm run infra:up` (db and storage), `npm run infra:down` and `npm run infra:logs`. The API is Rust and `apps/web` is the only JavaScript package, so there is no workspace tooling (pnpm, Turborepo) to configure.
+The compose project name (`COMPOSE_PROJECT_NAME`, default `geohub`) is the `<name>` of the containers and the volumes (`<name>_pgdata`, ...). To run two stacks on one machine, give each its own `COMPOSE_PROJECT_NAME`, ports and secrets (for example `geohub-dev` and `geohub-stg`, each with its own env file). Changing the name of an existing stack makes compose use new, empty volumes, so copy the data over first. For the end-to-end tests against a stack with another name, set `GEOHUB_E2E_API_CONTAINER` to its API container.
 
-- Web: <http://localhost:5173> (Vite's own dev server, no proxy). API: <http://localhost:8080>. Vite proxies `/api`, `/ogc` and `/health` to the API. Change the ports with `DEV_WEB_PORT` and `DEV_API_PORT` in `.env`.
-- It reads `.env.local` (`cp .env.example .env.local`, then set the secrets), builds `DATABASE_URL` and the storage endpoints for `localhost`, and runs the API with `APP_ENV=development`. Ctrl+C stops the API and the web app; `db` and `storage` keep running (`npm run infra:down`).
-- It builds `geohub-ingest` first, because file import runs that binary and `cargo run` builds only the API. The first build takes a few minutes; later ones are incremental. The web app opens only after the API is up: wait for `✔ ready`.
-- Do not run it next to the full container stack on the same database: stop `api` and `web` first (`docker compose --env-file .env.local stop api web`), or two APIs run migrations and schedulers twice. The script warns when it sees the container.
+The images are tagged with the version in `docker-compose.yml` (`geohub/api:X.Y.Z`). The root `package.json` only holds shortcuts (no dependencies, no version); the API is Rust and `apps/web` is the only JavaScript package, so there is no workspace tooling (pnpm, Turborepo) to configure. `npm run infra:up` starts `db` and `storage` only.
 
-By hand, the same thing is:
-
-```sh
-docker compose --env-file .env.local up -d db storage
-cd apps/api && cargo build -p geohub-ingest && cargo run -p geohub-api   # needs the env vars below
-cd apps/web && npm ci && npm run dev                                      # Vite on :5173, proxies /api → :8080
-```
-
-API variables for a local run: `DATABASE_URL`, `JWT_SECRET`, `S3_ENDPOINT`,
-`S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `GEOHUB_ADMIN_*` (see
-[`apps/api/src/config.rs`](../apps/api/src/config.rs)). `APP_ENV=development` opens private hosts and plain http for trying external services; production stays closed, see [runtime modes](modules/runtime-modes.md). Deploying to a server is covered in [DEPLOYMENT.md](DEPLOYMENT.md).
+`APP_ENV=development` opens private hosts and plain http for trying external services; production stays closed, see [runtime modes](modules/runtime-modes.md).
 
 ## Testing
 
