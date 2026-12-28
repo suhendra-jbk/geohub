@@ -416,10 +416,21 @@ pub async fn push(
     Ok(Json(json!({ "results": results })))
 }
 
+/// How a record was collected. Field writes these next to the answers, also for people whose column
+/// policy names only the columns of the dataset; reading them still follows that policy.
+const COLLECTION_PROPS: &[&str] = &["_form_id", "_form_version", "_collected_at", "_gps_accuracy_m"];
+
+/// The properties a caller may write.
 fn filter_fields(props: Map<String, Value>, fields: &FieldScope) -> Map<String, Value> {
+    let short = |v: &Value| match v {
+        Value::String(s) => s.len() <= 64,
+        v => !v.is_object() && !v.is_array(),
+    };
     match fields {
         FieldScope::All => props,
-        FieldScope::Only(_) => props.into_iter().filter(|(k, _)| fields.allows(k)).collect(),
+        FieldScope::Only(_) => {
+            props.into_iter().filter(|(k, v)| fields.allows(k) || COLLECTION_PROPS.contains(&k.as_str()) && short(v)).collect()
+        }
     }
 }
 

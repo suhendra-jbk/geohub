@@ -7,7 +7,6 @@ import type { PortalAsset } from '../types/portal'
 export function previewKind(a: Pick<PortalAsset, 'type' | 'config'>): 'features' | 'raster' | null {
   const c = (a.config ?? {}) as { geometry_type?: string; raster?: { status?: string } }
   if (a.type === 'raster') return c.raster?.status === 'ready' ? 'raster' : null
-  if (a.type === 'dataset' || a.type === 'form')
-    return c.geometry_type === 'none' ? null : 'features'
+  if (a.type === 'dataset') return c.geometry_type === 'none' ? null : 'features'
   return null
 }

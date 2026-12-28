@@ -669,17 +669,21 @@ async function uploadBlobs(scope: Set<string> | null) {
     )
     if (stillQueued) continue
     try {
-      const ticket = await send<{ id: string; upload_url: string }>(
+      const ticket = await send<{ id: string; status?: string; upload_url: string }>(
         'POST',
         `/api/assets/${b.assetId}/features/${b.featureId}/attachments`,
         {
+          // The same id every time: a retry continues this upload instead of adding a second one.
+          id: b.id,
           filename: b.filename,
           content_type: b.type,
           size: b.blob.size
         }
       )
-      await putWithProgress(ticket.upload_url, b.blob, b.type)
-      await send('POST', `/api/attachments/${ticket.id}/complete`)
+      if (ticket.status !== 'ready') {
+        await putWithProgress(ticket.upload_url, b.blob, b.type)
+        await send('POST', `/api/attachments/${ticket.id}/complete`)
+      }
       await db.del('blobs', b.id)
       await db.del('conflicts', `blob:${b.id}`)
     } catch (e) {

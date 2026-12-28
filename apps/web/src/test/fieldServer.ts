@@ -44,7 +44,10 @@ export class FieldServer {
   /** Maps and deployments. */
   items = new Map<string, { type: string; title: string; config: Record<string, unknown> }>()
   favorites = new Set<string>()
+  /** The ones that were completed. */
   attachments: { dataset: string; feature: string; filename: string }[] = []
+  private uploads = new Map<string, { dataset: string; feature: string; filename: string }>()
+  private completed = new Set<string>()
   /** Items that are deleted or no longer shared. */
   gone = new Set<string>()
   signedIn = true
@@ -127,7 +130,13 @@ export class FieldServer {
     if (!new Headers(init.headers).has('Authorization')) return refuse(404, 'not_found')
 
     const [, , root, id, what, feature, last] = path.split('/')
-    if (root === 'attachments') return json({})
+    if (root === 'attachments') {
+      const upload = this.uploads.get(id)
+      if (!upload) return refuse(404, 'not_found')
+      if (!this.completed.has(id)) this.attachments.push(upload)
+      this.completed.add(id)
+      return json({ id, status: 'ready' })
+    }
     if (root !== 'assets' || this.gone.has(id)) return refuse(404, 'not_found')
     if (what === 'favorite') {
       this.favorites[method === 'POST' ? 'add' : 'delete'](id)
@@ -146,10 +155,11 @@ export class FieldServer {
       })
     if (what === 'relations') return json(d.relations.map((r) => ({ ...r, role: 'parent' })))
     if (what === 'features' && last === 'attachments') {
-      const { filename } = JSON.parse(String(init.body))
+      const { id: wanted, filename } = JSON.parse(String(init.body))
       if (!this.props(id, feature)) return refuse(404, 'not_found')
-      this.attachments.push({ dataset: id, feature, filename })
-      return json({ id: `att-${this.attachments.length}`, upload_url: 'http://storage/put' })
+      if (this.completed.has(wanted)) return json({ id: wanted, status: 'ready' })
+      this.uploads.set(wanted, { dataset: id, feature, filename })
+      return json({ id: wanted, status: 'pending', upload_url: 'http://storage/put' })
     }
     if (what !== 'sync') return refuse(404, 'not_found')
     if (method === 'POST') {

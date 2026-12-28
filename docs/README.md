@@ -22,6 +22,7 @@ Each module page has the same sections: purpose, how it works, decisions, limits
 | Assets and Catalogue | 0.1.0 | [assets-catalogue.md](modules/assets-catalogue.md) |
 | Datasets: schema, tiles, files | 0.1.0 | [datasets.md](modules/datasets.md) |
 | Sync protocol and GeoHub Field | 0.1.0 | [sync-field.md](modules/sync-field.md) |
+| Forms | unreleased | [forms.md](modules/forms.md) |
 | Map Studio | 0.1.0 | [map-studio.md](modules/map-studio.md) |
 | App Builder | 0.1.0 | [app-builder.md](modules/app-builder.md) |
 | Feature history and sync conflicts | 0.2.0 | [feature-history.md](modules/feature-history.md) |

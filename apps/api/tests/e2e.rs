@@ -2930,7 +2930,12 @@ async fn file_export_access() {
     download_refused_after_policy_change(&c).await;
     raster_cog_flow(&c).await;
     field_deployments(&c).await;
+    form_publishing(&c).await;
+    form_and_its_dataset(&c).await;
+    form_bindings(&c).await;
+    attachment_retry(&c).await;
     let Some(db) = export_db().await else { return };
+    form_publish_is_one_transaction(&c, &db).await;
     export_limit_429(&c, &db).await;
     export_stale_job_is_failed(&c, &db).await;
     export_housekeeping_removes_old(&c, &db).await;
@@ -3332,4 +3337,360 @@ async fn field_deployments(c: &HistoryCtx) {
 
     delete_asset(&c.admin, &dep).await;
     delete_asset(&c.admin, &ds).await;
+}
+
+// ======================================================================== forms
+
+fn question(id: &str, kind: &str, column: Value) -> Value {
+    json!({ "id": id, "type": kind, "label": format!("Q {id}"), "column": column })
+}
+
+async fn new_form(api: &Api, title: &str, dataset: Option<&str>, questions: Value) -> String {
+    let (s, f) = api.post("/api/forms", json!({ "title": title, "dataset_id": dataset, "questions": questions })).await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    uid(&f)
+}
+
+async fn publish_form(api: &Api, form: &str, revision: i64, title: Option<&str>) -> (StatusCode, Value) {
+    let dataset = title.map(|t| json!({ "title": t }));
+    api.post(&format!("/api/assets/{form}/form/publish"), json!({ "revision": revision, "dataset": dataset })).await
+}
+
+async fn save_form(api: &Api, form: &str, revision: i64, questions: Value) -> (StatusCode, Value) {
+    api.put(&format!("/api/assets/{form}/form/draft"), json!({ "revision": revision, "questions": questions })).await
+}
+
+async fn share(api: &Api, asset: &str, user: &str, permission: &str) {
+    let body = json!({ "principal_type": "user", "principal_id": user, "permission": permission });
+    let (s, e) = api.put(&format!("/api/assets/{asset}/shares"), body).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+}
+
+/// How many datasets have this title.
+async fn titled(api: &Api, title: &str) -> usize {
+    let (_, l) = api.get(&format!("/api/assets?type=dataset&limit=200&q={}", title.replace(' ', "%20"))).await;
+    l.as_array().unwrap().iter().filter(|a| a["title"] == title).count()
+}
+
+/// From an empty draft to a dataset, and on to a second version. Runs from `file_export_access`.
+async fn form_publishing(c: &HistoryCtx) {
+    let title = format!("Laporan {}", c.run);
+    let kondisi = json!({ "id": "q_kondisi", "type": "choice", "label": "Kondisi", "required": true, "column": "kondisi",
+                          "domain": { "type": "coded", "values": [{ "code": "baik", "label": "Baik" }, { "code": "rusak", "label": "Rusak" }] } });
+    let lokasi = json!({ "id": "q_lokasi", "type": "location", "label": "Lokasi", "required": true, "geometry": "LineString" });
+    let foto = json!({ "id": "q_foto", "type": "photo", "label": "Foto" });
+
+    // Forms have their own way in, and are never public.
+    let (s, e) = c.admin.post("/api/assets", json!({ "title": "x", "type": "form" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+    let form = new_form(&c.admin, &title, None, json!([])).await;
+    let (s, _) = c.admin.put(&format!("/api/assets/{form}"), json!({ "access": "public" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = c.admin.put(&format!("/api/assets/{form}"), json!({ "config": { "a": 1 } })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = c.admin.get(&format!("/api/assets/{form}/features")).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "a form holds no data");
+
+    let (s, r) = save_form(&c.admin, &form, 1, json!([kondisi, lokasi, foto])).await;
+    assert_eq!((s, r["revision"].as_i64()), (StatusCode::OK, Some(2)), "{r}");
+    let (s, _) = save_form(&c.admin, &form, 1, json!([])).await;
+    assert_eq!(s, StatusCode::CONFLICT, "a draft based on an older one");
+
+    // Viewers do not see drafts, and only managers publish the first time.
+    share(&c.admin, &form, &c.viewer_id, "view").await;
+    let (s, v) = c.viewer.get(&format!("/api/assets/{form}/form")).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert!(v.get("draft").is_none() && v["published"].is_null(), "{v}");
+    assert_eq!(save_form(&c.viewer, &form, 2, json!([])).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(publish_form(&c.viewer, &form, 2, Some("x")).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.worker.get(&format!("/api/assets/{form}/form")).await.0, StatusCode::NOT_FOUND);
+
+    let (s, e) = publish_form(&c.admin, &form, 2, None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "the new dataset needs a title: {e}");
+    let (s, _) = publish_form(&c.admin, &form, 1, Some(&title)).await;
+    assert_eq!(s, StatusCode::CONFLICT, "not the draft that was looked at");
+    // Twice at the same time, and once more: one dataset, one version.
+    let (a, b) = tokio::join!(publish_form(&c.admin, &form, 2, Some(&title)), publish_form(&c.admin, &form, 2, Some(&title)));
+    let again = publish_form(&c.admin, &form, 2, Some(&title)).await;
+    for (s, f) in [&a, &b, &again] {
+        assert_eq!(*s, StatusCode::OK, "{f}");
+        assert_eq!((&f["published"]["version"], &f["dataset_id"]), (&json!(1), &a.1["dataset_id"]), "{f}");
+    }
+    assert_eq!(titled(&c.admin, &title).await, 1);
+    let ds = a.1["dataset_id"].as_str().unwrap().to_string();
+    let (_, d) = c.admin.get(&format!("/api/assets/{ds}")).await;
+    assert_eq!((&d["access"], &d["config"]["geometry_type"]), (&json!("private"), &json!("LineString")), "{d}");
+    assert_eq!(d["config"]["schema"][0]["domain"]["values"][1]["code"], "rusak");
+    assert_eq!(d["config"]["schema"].as_array().unwrap().len(), 1, "no column for a photo or the location");
+    // The dataset now holds the choices; the form does not repeat them.
+    assert!(a.1["published"]["definition"]["questions"][0].get("domain").is_none(), "{}", a.1);
+
+    // The version is for everybody who sees the form; the dataset is not shared along.
+    let (_, v) = c.viewer.get(&format!("/api/assets/{form}/form")).await;
+    assert_eq!((&v["published"]["version"], &v["dataset_state"], &v["dataset_title"]), (&json!(1), &json!("no_access"), &Value::Null));
+    assert_eq!(c.viewer.get(&format!("/api/assets/{ds}")).await.0, StatusCode::NOT_FOUND);
+
+    // Answers go through the sync protocol, also those of an older version.
+    let fid = uuid::Uuid::new_v4().to_string();
+    let line = json!({ "type": "LineString", "coordinates": [[107.1, -6.3], [107.2, -6.3]] });
+    let answer =
+        json!([{ "op": "upsert", "id": fid, "geometry": line, "properties": { "kondisi": "baik", "_form_id": form, "_form_version": 1 } }]);
+
+    // Version 2 removes a question and adds one: the old column and its data stay.
+    let catatan = question("q_catatan", "longtext", json!("catatan"));
+    let (s, r) = save_form(&c.admin, &form, 2, json!([catatan, lokasi])).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let (s, f) = publish_form(&c.admin, &form, 3, None).await;
+    assert_eq!((s, &f["published"]["version"]), (StatusCode::OK, &json!(2)), "{f}");
+    assert!(schema_field(&c.admin, &ds, "catatan").await.is_some() && schema_field(&c.admin, &ds, "kondisi").await.is_some());
+    assert_eq!(push(&c.admin, &ds, answer).await["results"][0]["status"], "ok");
+    let (_, fc) = c.admin.get(&format!("/api/assets/{ds}/features")).await;
+    assert_eq!(fc["features"][0]["properties"], json!({ "kondisi": "baik", "_form_id": form, "_form_version": 1 }));
+
+    // The id of a removed question only comes back as that question.
+    let (s, e) = save_form(&c.admin, &form, 3, json!([question("q_foto", "text", json!("foto")), lokasi])).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+    assert!(e.to_string().contains("removed question"), "{e}");
+    let (s, _) = save_form(&c.admin, &form, 3, json!([kondisi, foto, lokasi])).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, log) = c.admin.get(&format!("/api/organization/audit?target={form}")).await;
+    assert!(log.as_array().unwrap().iter().filter(|e| e["action"] == "form.published").count() == 2, "{log}");
+
+    // Without its dataset the form says so, and cannot be published.
+    delete_asset(&c.admin, &ds).await;
+    let (_, f) = c.admin.get(&format!("/api/assets/{form}/form")).await;
+    assert_eq!((&f["dataset_state"], &f["dataset_id"]), (&json!("deleted"), &Value::Null), "{f}");
+    assert_eq!(publish_form(&c.admin, &form, 4, Some(&title)).await.0, StatusCode::CONFLICT);
+    delete_asset(&c.admin, &form).await;
+}
+
+/// A form for a dataset that exists: permissions, renamed and deleted columns, and column policies.
+async fn form_and_its_dataset(c: &HistoryCtx) {
+    let (_, me) = c.worker.get("/api/me").await;
+    let worker_id = me["id"].as_str().or(me["user"]["id"].as_str()).expect("worker id").to_string();
+    let schema = json!([
+        { "name": "kode", "dataType": "text", "nullable": false },
+        { "name": "nama", "dataType": "text" },
+        { "name": "rahasia", "dataType": "text" }
+    ]);
+    let (s, d) = c
+        .admin
+        .post(
+            "/api/assets",
+            json!({ "title": format!("Tabel {}", c.run), "type": "dataset", "config": { "geometry_type": "none", "schema": schema } }),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    let ds = uid(&d);
+    let mut kode = question("q1", "text", json!("kode"));
+    kode["required"] = json!(true);
+    let nama = question("q2", "text", json!("nama"));
+
+    // Not visible, only visible, or not a dataset: the same answer.
+    let start = |dataset: &str| json!({ "title": "F", "dataset_id": dataset, "questions": [kode, nama] });
+    let (_, unseen) = c.worker.post("/api/forms", start(&ds)).await;
+    share(&c.admin, &ds, &worker_id, "view").await;
+    let (s, viewed) = c.worker.post("/api/forms", start(&ds)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(unseen["error"], viewed["error"]);
+
+    // An editor of the dataset can publish a form for it, but not add columns.
+    share(&c.admin, &ds, &worker_id, "edit").await;
+    let form = new_form(&c.worker, "F", Some(&ds), json!([nama])).await;
+    let (s, e) = publish_form(&c.worker, &form, 1, None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "nothing fills the required column: {e}");
+    assert!(e.to_string().contains("kode"), "{e}");
+    save_form(&c.worker, &form, 1, json!([kode, nama])).await;
+    let (s, f) = publish_form(&c.worker, &form, 2, None).await;
+    assert_eq!((s, &f["dataset_state"]), (StatusCode::OK, &json!("ok")), "{f}");
+    save_form(&c.worker, &form, 2, json!([kode, nama, question("q3", "date", json!("tgl"))])).await;
+    let (s, e) = publish_form(&c.worker, &form, 3, None).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "{e}");
+    assert!(schema_field(&c.admin, &ds, "tgl").await.is_none());
+
+    // The forms of a dataset, as far as the caller sees them.
+    let (_, l) = c.worker.get(&format!("/api/assets/{ds}/forms")).await;
+    assert_eq!(l, json!([{ "id": form, "title": "F", "version": 1 }]));
+
+    // Renaming a column is followed; an open draft with the old name cannot be saved over it.
+    let put = |fields: Value, renames: Value, drops: Value| json!({ "fields": fields, "renames": renames, "drops": drops });
+    let mut next = schema.clone();
+    next[1]["name"] = json!("nama_lengkap");
+    let body = put(next.clone(), json!([{ "from": "nama", "to": "nama_lengkap" }]), json!([]));
+    let (s, e) = c.admin.put(&format!("/api/assets/{ds}/schema"), body).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+    let (_, f) = c.worker.get(&format!("/api/assets/{form}/form")).await;
+    assert_eq!(f["draft"]["questions"][1]["column"], "nama_lengkap");
+    assert_eq!(f["published"]["definition"]["questions"][1]["column"], "nama_lengkap");
+    assert_eq!(save_form(&c.worker, &form, 3, json!([kode, nama])).await.0, StatusCode::CONFLICT);
+
+    // A deleted column is not quietly added again.
+    let body = put(json!([next[0], next[2]]), json!([]), json!(["nama_lengkap"]));
+    let (s, e) = c.admin.put(&format!("/api/assets/{ds}/schema"), body).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+    share(&c.admin, &form, &c.viewer_id, "view").await;
+    let revision = f["revision"].as_i64().unwrap();
+    let (s, e) = publish_form(&c.worker, &form, revision, None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+    assert!(e.to_string().contains("was deleted"), "{e}");
+
+    // With a column policy, how a record was collected is still stored; hidden columns are not.
+    let rule = json!({ "principal": { "kind": "user", "id": worker_id }, "fields": ["kode"], "editable": true });
+    let (s, e) = c.admin.post(&format!("/api/assets/{ds}/policies"), json!({ "name": "k", "rule": rule })).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+    let fid = uuid::Uuid::new_v4().to_string();
+    let props =
+        json!({ "kode": "a", "rahasia": "x", "_form_id": form, "_form_version": 1, "_gps_accuracy_m": 3.5, "_collected_at": { "no": 1 } });
+    let r = push(&c.worker, &ds, json!([{ "op": "upsert", "id": fid, "properties": props }])).await;
+    assert_eq!(r["results"][0]["status"], "ok", "{r}");
+    let (_, fc) = c.admin.get(&format!("/api/assets/{ds}/features")).await;
+    assert_eq!(fc["features"][0]["properties"], json!({ "kode": "a", "_form_id": form, "_form_version": 1, "_gps_accuracy_m": 3.5 }));
+
+    // Deleting the form leaves the dataset and its data.
+    delete_asset(&c.admin, &form).await;
+    let (_, fc) = c.admin.get(&format!("/api/assets/{ds}/features")).await;
+    assert_eq!(fc["features"].as_array().unwrap().len(), 1);
+    delete_asset(&c.admin, &ds).await;
+}
+
+/// Deployments without a map, and forms bound to the datasets of any deployment.
+async fn form_bindings(c: &HistoryCtx) {
+    let deploy = |config: Value| json!({ "title": format!("Koleksi {}", c.run), "type": "field", "config": config });
+    let targets = |ids: &[&str]| json!({ "version": 1, "targets": ids.iter().map(|i| json!({ "datasetId": i })).collect::<Vec<_>>() });
+    let refused = async |api: &Api, config: Value, why: &str| {
+        let (s, e) = api.post("/api/assets", deploy(config.clone())).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{config}: {e}");
+        assert!(e.to_string().contains(why), "{config}: {e}");
+    };
+    let (_, m) = c.admin.post("/api/assets", json!({ "title": "m", "type": "map", "config": { "layers": [] } })).await;
+    let map = uid(&m);
+    let parent = new_dataset(&c.admin, &format!("Induk {}", c.run), vec![point("a", "x", json!(1))]).await;
+    let child = new_table(&c.admin, &format!("Anak {}", c.run)).await;
+    let (s, r) = c
+        .admin
+        .post(&format!("/api/assets/{parent}/relations"), json!({ "child_id": child, "name": "Anak", "child_key": "induk_id" }))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+
+    // Datasets the author can edit, each once.
+    const TARGET: &str = "targets must be datasets you can edit";
+    refused(&c.admin, json!({ "version": 1, "mapId": map, "targets": [{ "datasetId": child }] }), "not both").await;
+    let gone = uuid::Uuid::new_v4().to_string();
+    for bad in [targets(&[]), targets(&[&child, &child]), targets(&[&map]), targets(&[&gone]), targets(&["x"]), json!({ "targets": "x" })] {
+        refused(&c.admin, bad, TARGET).await;
+    }
+    refused(&c.worker, targets(&[&parent]), TARGET).await; // the organization can only view it
+
+    // A table whose key may be empty stands alone; otherwise its parent must be there.
+    let (s, d) = c.admin.post("/api/assets", deploy(targets(&[&child]))).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    let dep = uid(&d);
+    let strict =
+        json!({ "fields": [{ "name": "kondisi", "dataType": "text" }, { "name": "induk_id", "dataType": "text", "nullable": false }] });
+    let (s, e) = c.admin.put(&format!("/api/assets/{child}/schema"), strict).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+    refused(&c.admin, targets(&[&child]), TARGET).await;
+    let (s, both) = c.admin.post("/api/assets", deploy(targets(&[&parent, &child]))).await;
+    assert_eq!(s, StatusCode::OK, "{both}");
+
+    // A published form, for its own dataset, that the author can see: one message for all of it.
+    const BINDING: &str = "formBindings must name published forms";
+    let bind = |form: &str, ds: &str| json!({ "version": 1, "mapId": map, "formBindings": { ds: form } });
+    let form = new_form(&c.admin, "Form anak", Some(&child), json!([question("q1", "text", json!("kondisi"))])).await;
+    refused(&c.admin, bind(&form, &child), BINDING).await; // a draft
+    assert_eq!(publish_form(&c.admin, &form, 1, None).await.0, StatusCode::OK);
+    refused(&c.admin, bind(&form, &parent), BINDING).await;
+    refused(&c.admin, bind(&gone, &child), BINDING).await;
+    refused(&c.admin, bind(&map, &child), BINDING).await;
+    refused(&c.admin, json!({ "version": 1, "mapId": map, "formBindings": [form] }), BINDING).await;
+    let (s, e) = c.admin.post("/api/assets", deploy(bind(&form, &child))).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+    let bound = uid(&e);
+
+    // Once the form is gone the rest stays editable, and the binding can be taken out.
+    delete_asset(&c.admin, &form).await;
+    let (s, e) = c.admin.put(&format!("/api/assets/{bound}"), json!({ "title": "Baru", "config": bind(&form, &child) })).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+    let (s, e) = c.admin.put(&format!("/api/assets/{bound}"), json!({ "config": { "version": 1, "mapId": map } })).await;
+    assert_eq!(s, StatusCode::OK, "{e}");
+    let (s, _) = c.admin.put(&format!("/api/assets/{bound}"), json!({ "config": bind(&form, &child) })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    for id in [&dep, &uid(&both), &bound, &child, &parent, &map] {
+        delete_asset(&c.admin, id).await;
+    }
+}
+
+/// An upload that is sent again after its answer was lost gives one attachment.
+async fn attachment_retry(c: &HistoryCtx) {
+    let ds = new_dataset(&c.admin, &format!("Lampiran {}", c.run), vec![point("a", "x", json!(1)), point("b", "x", json!(1))]).await;
+    let (fid, _) = feature_id(&c.admin, &ds, "a").await;
+    let (other, _) = feature_id(&c.admin, &ds, "b").await;
+    let path = format!("/api/assets/{ds}/features/{fid}/attachments");
+    let id = uuid::Uuid::new_v4().to_string();
+    let png = b"\x89PNG\r\n\x1a\nx".to_vec();
+    let body = json!({ "id": id, "question_id": "q_ttd", "filename": "ttd.png", "content_type": "image/png", "size": png.len() });
+    let (s, first) = c.admin.post(&path, body.clone()).await;
+    if s == StatusCode::SERVICE_UNAVAILABLE {
+        eprintln!("storage not configured; skipping attachments");
+        return delete_asset(&c.admin, &ds).await;
+    }
+    assert_eq!((s, &first["id"]), (StatusCode::OK, &json!(id)), "{first}");
+    let (s, second) = c.admin.post(&path, body.clone()).await;
+    assert_eq!((s, &second["id"]), (StatusCode::OK, &json!(id)), "{second}");
+    let put = Client::new().put(second["upload_url"].as_str().unwrap()).header("content-type", "image/png").body(png).send().await.unwrap();
+    assert!(put.status().is_success(), "{}", put.status());
+    let done = format!("/api/attachments/{id}/complete");
+    let used = async || c.admin.get("/api/organization").await.1["storage_used_bytes"].as_i64();
+    let (s, a) = c.admin.post(&done, json!({})).await;
+    assert_eq!((s, &a["question_id"]), (StatusCode::OK, &json!("q_ttd")), "{a}");
+    let size = used().await;
+    let (s, b) = c.admin.post(&done, json!({})).await;
+    assert_eq!((s, &b), (StatusCode::OK, &a));
+    assert_eq!(used().await, size, "counted once");
+    let (s, again) = c.admin.post(&path, body.clone()).await;
+    assert_eq!((s, again), (StatusCode::OK, json!({ "id": id, "status": "ready" })));
+    let (_, l) = c.admin.get(&path).await;
+    assert_eq!(l.as_array().unwrap().len(), 1, "{l}");
+
+    // On a shared device the next person finishes what the last one started.
+    let (_, me) = c.worker.get("/api/me").await;
+    share(&c.admin, &ds, me["id"].as_str().or(me["user"]["id"].as_str()).unwrap(), "edit").await;
+    let left = json!({ "id": uuid::Uuid::new_v4(), "filename": "b.png", "content_type": "image/png", "size": 9 });
+    assert_eq!(c.admin.post(&path, left.clone()).await.0, StatusCode::OK);
+    let (s, t) = c.worker.post(&path, left.clone()).await;
+    assert_eq!((s, &t["status"]), (StatusCode::OK, &json!("pending")), "{t}");
+    let put = Client::new().put(t["upload_url"].as_str().unwrap()).header("content-type", "image/png").body("123456789").send().await;
+    assert!(put.unwrap().status().is_success());
+    let (s, r) = c.worker.post(&format!("/api/attachments/{}/complete", t["id"].as_str().unwrap()), json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(c.admin.post(&path, left).await.1["status"], "ready");
+
+    // The id stays with that feature, and clients that send none still work.
+    let (s, _) = c.admin.post(&format!("/api/assets/{ds}/features/{other}/attachments"), body).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    let plain = json!({ "filename": "a.png", "content_type": "image/png", "size": 10 });
+    let (s, p) = c.admin.post(&path, plain.clone()).await;
+    assert!(s == StatusCode::OK && p["id"] != json!(id), "{p}");
+    let mut bad = plain;
+    bad["question_id"] = json!("a b");
+    assert_eq!(c.admin.post(&path, bad).await.0, StatusCode::BAD_REQUEST);
+    delete_asset(&c.admin, &ds).await;
+}
+
+/// The version cannot be stored: the dataset created just before it is not there either.
+async fn form_publish_is_one_transaction(c: &HistoryCtx, db: &sqlx::PgPool) {
+    let title = format!("Gagal {}", c.run);
+    let form = new_form(&c.admin, &title, None, json!([question("q1", "text", json!("a"))])).await;
+    let block = "INSERT INTO form_versions (form_id, version, definition) VALUES ($1::uuid, 1, '{\"questions\": []}')";
+    sqlx::query(block).bind(&form).execute(db).await.unwrap();
+    let (s, e) = publish_form(&c.admin, &form, 1, Some(&title)).await;
+    assert_eq!(s, StatusCode::CONFLICT, "{e}");
+    assert_eq!(titled(&c.admin, &title).await, 0);
+    let (_, f) = c.admin.get(&format!("/api/assets/{form}/form")).await;
+    assert_eq!((&f["dataset_state"], &f["changed"]), (&json!("none"), &json!(true)), "{f}");
+    sqlx::query("DELETE FROM form_versions WHERE form_id = $1::uuid").bind(&form).execute(db).await.unwrap();
+    let (s, f) = publish_form(&c.admin, &form, 1, Some(&title)).await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    delete_asset(&c.admin, f["dataset_id"].as_str().unwrap()).await;
+    delete_asset(&c.admin, &form).await;
 }
