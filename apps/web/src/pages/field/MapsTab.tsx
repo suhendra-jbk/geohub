@@ -351,7 +351,7 @@ export function MapsTab({
             <span className="field-state">{a.description || a.owner}</span>
           </span>
           <button
-            className="field-btn"
+            className="field-btn ghost"
             disabled={!online || !!busy}
             onClick={() => onDownload(a.id)}
           >

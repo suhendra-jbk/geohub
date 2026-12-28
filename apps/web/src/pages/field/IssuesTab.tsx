@@ -1,5 +1,5 @@
 import { AlertCircle, Ban, GitMerge, Hourglass } from 'lucide-react'
-import { db, type ConflictRecord } from '../../field/db'
+import { db, type ConflictRecord, type DatasetMeta } from '../../field/db'
 import { discardQueued, isQueued } from '../../field/sync'
 import { confirmDialog } from '../../components/dialogs'
 import { tx } from '../../i18n'
@@ -15,11 +15,11 @@ const HEAD = {
 /** Edits that did not reach the server as they were. Nothing goes away without the officer. */
 export function IssuesTab({
   issues,
-  titleOf,
+  datasetOf,
   onChanged
 }: {
   issues: ConflictRecord[]
-  titleOf: (assetId: string) => string | undefined
+  datasetOf: (assetId: string) => DatasetMeta | undefined
   onChanged: () => Promise<void>
 }) {
   const pages = usePages(issues)
@@ -45,11 +45,12 @@ export function IssuesTab({
       )}
       {pages.shown.map((c) => {
         const { icon: Icon, label } = HEAD[c.status]
+        const dataset = datasetOf(c.assetId)
+        const edited = Object.entries(c.local ?? {}).filter(([k]) => !k.startsWith('_'))
         return (
           <div key={c.key} className="field-card column">
             <div className="title">
-              <Icon size={14} strokeWidth={1.75} /> {label()} ·{' '}
-              {titleOf(c.assetId) ?? c.id.slice(0, 8)}
+              <Icon size={14} strokeWidth={1.75} /> {label()} · {dataset?.title ?? c.id.slice(0, 8)}
             </div>
             <div className="muted small">
               {c.status === 'conflict'
@@ -68,10 +69,24 @@ export function IssuesTab({
                 )}
               </div>
             )}
-            {c.local && Object.keys(c.local).length > 0 && (
-              <pre className="field-pre">
-                {tx('Lokal', 'Local')}: {JSON.stringify(c.local)}
-              </pre>
+            {edited.length > 0 && (
+              <div className="field-edited">
+                <span className="muted small">{tx('Isian Anda', 'What you entered')}</span>
+                <dl>
+                  {edited.map(([k, v]) => {
+                    const f = dataset?.schema.find((x) => x.name === k)
+                    const label =
+                      f?.domain?.type === 'coded' &&
+                      f.domain.values.find((x) => x.code === v)?.label
+                    return (
+                      <div key={k}>
+                        <dt>{f?.alias || k}</dt>
+                        <dd>{label || String(v ?? '—')}</dd>
+                      </div>
+                    )
+                  })}
+                </dl>
+              </div>
             )}
             {isQueued(c) ? (
               <button className="field-btn ghost small" onClick={() => void discard(c)}>

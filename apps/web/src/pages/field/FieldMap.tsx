@@ -1,7 +1,7 @@
 // A deployed map in the field: the layers as styled in Map Studio, GPS, and
 // adding and editing features on the layers the map allows.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, RefreshCw, Search } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import type { StyleSpecification } from 'maplibre-gl'
 import { maplibregl, transformRequest } from '../../lib/maplibre'
@@ -16,14 +16,16 @@ import { BASEMAP_SCHEME, readBasemap, type BasemapAreas } from '../../field/base
 import { basemapOf } from '../../field/deployments'
 import { dropForm, savedForms, type Draft, type SavedForm } from '../../field/forms'
 import { syncAll } from '../../field/sync'
+import { outcomeOf } from '../../field/unsent'
 import type { LayerItem } from '../../types/map'
 import { alertDialog, confirmDialog } from '../../components/dialogs'
 import { tx } from '../../i18n'
 import { BasemapSheet } from './BasemapSheet'
 import { FeatureForm, draftOf } from './FeatureForm'
 import { FeatureSheet, PickSheet, type Hit } from './FeatureSheet'
-import { LayersSheet, LegendSheet } from './LayersSheet'
+import { LayersSheet } from './LayersSheet'
 import { MapControls } from './MapControls'
+import { SearchSheet } from './SearchSheet'
 import { FieldSheet } from './FieldSheet'
 import { LayerSymbol } from '../../components/LayerLegend'
 import type { SyncState } from '../../field/sync'
@@ -105,7 +107,7 @@ const OVERLAYS: maplibregl.LayerSpecification[] = [
 
 type Sheet =
   | { kind: 'layers' }
-  | { kind: 'legend' }
+  | { kind: 'search' }
   | { kind: 'basemap' }
   | { kind: 'add' }
   | { kind: 'pick'; hits: Hit[] }
@@ -169,7 +171,8 @@ export function FieldMap({
   /** Placed and dragged points snap to the features of the map. */
   snapping: boolean
   onChanged: () => void
-  onMessage: (text: string) => void
+  /** `done`: something was completed. */
+  onMessage: (text: string, done?: boolean) => void
 }) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -179,9 +182,17 @@ export function FieldMap({
   const [gps, setGps] = useState<GeolocationPosition | null>(null)
   const [follow, setFollow] = useState(false)
   const [sheet, setSheet] = useState<Sheet | null>(null)
-  const [bearing, setBearing] = useState(d.config.bearing ?? 0)
+  const [turn, setTurn] = useState({
+    bearing: d.config.bearing ?? 0,
+    pitch: d.config.pitch ?? 0
+  })
   const [cover, setCover] = useState<Cover>(UNCOVERED)
-  const [justSaved, setJustSaved] = useState<{ layerId: string; id: string } | null>(null)
+  const [justSaved, setJustSaved] = useState<{
+    layerId: string
+    id: string
+    /** The sync that sends it. */
+    sync: Promise<unknown>
+  } | null>(null)
 
   const layers = useMemo(
     () => base.map((l) => ({ ...l, visible: visibility[l.id] ?? l.visible })),
@@ -225,7 +236,9 @@ export function FieldMap({
     // On the side away from the buttons (see the styles for the left hand).
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 90 }), 'bottom-left')
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
-    map.on('rotate', () => setBearing(map.getBearing()))
+    const turned = () => setTurn({ bearing: map.getBearing(), pitch: map.getPitch() })
+    map.on('rotate', turned)
+    map.on('pitch', turned)
     map.on('dragstart', () => setFollow(false))
     // Not `load`: offline, tiles that never arrive must not hold back the data.
     map.on('style.load', () => {
@@ -600,11 +613,12 @@ export function FieldMap({
       shape.end()
       setSheet(null)
       await reload()
-      if (id) setJustSaved({ layerId, id })
       onChanged()
-      void syncAll()
+      const sync = syncAll()
+      if (id) setJustSaved({ layerId, id, sync })
+      else onMessage(tx('Fitur dihapus.', 'Feature deleted.'), true)
     },
-    [reload, onChanged, shape]
+    [reload, onChanged, onMessage, shape]
   )
   useEffect(() => {
     if (!justSaved) return
@@ -619,6 +633,21 @@ export function FieldMap({
           { t: layer.name }
         )
       )
+    else {
+      onMessage(tx('Tersimpan di perangkat.', 'Saved on this device.'), true)
+      void justSaved.sync
+        .then(() => outcomeOf(justSaved.id))
+        .then((o) => {
+          if (o === 'sent') onMessage(tx('Tersimpan dan terkirim.', 'Saved and sent.'), true)
+          if (o === 'issue')
+            onMessage(
+              tx(
+                'Tersimpan, tetapi perlu diperiksa. Lihat “Masalah sinkron”.',
+                'Saved, but it needs a look. See “Sync issues”.'
+              )
+            )
+        })
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [justSaved])
 
@@ -657,6 +686,7 @@ export function FieldMap({
   const close = () => setSheet(null)
   const form = sheet?.kind === 'form'
   const accuracy = gps && Math.round(gps.coords.accuracy)
+  const quality = accuracy === null ? '' : accuracy <= 5 ? 'good' : accuracy <= 15 ? 'fair' : 'poor'
 
   return (
     <div
@@ -686,21 +716,33 @@ export function FieldMap({
             <ArrowLeft size={20} strokeWidth={1.75} />
           </Link>
           <div className="field-top-title">
-            <strong>{d.title}</strong>
-            <span>
-              <i className={`field-dot ${online ? 'on' : 'off'}`} /> {online ? 'Online' : 'Offline'}
-              {!!sync?.pending && ` · ${sync.pending} ${tx('belum terkirim', 'not sent')}`}
-            </span>
+            <div>
+              <strong>{d.title}</strong>
+              <span>
+                <i className={`field-dot ${online ? 'on' : 'off'}`} />{' '}
+                {online ? 'Online' : 'Offline'}
+                {!!sync?.pending && ` · ${sync.pending} ${tx('belum terkirim', 'not sent')}`}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="field-icon"
+              disabled={!online || sync?.running}
+              onClick={() => void syncAll()}
+              title={tx('Sinkronkan', 'Sync')}
+              aria-label={tx('Sinkronkan', 'Sync')}
+            >
+              <RefreshCw size={18} strokeWidth={1.75} className={sync?.running ? 'spin' : ''} />
+            </button>
           </div>
           <button
             type="button"
             className="field-round small"
-            disabled={!online || sync?.running}
-            onClick={() => void syncAll()}
-            title={tx('Sinkronkan', 'Sync')}
-            aria-label={tx('Sinkronkan', 'Sync')}
+            onClick={() => setSheet({ kind: 'search' })}
+            title={tx('Cari fitur', 'Find a feature')}
+            aria-label={tx('Cari fitur', 'Find a feature')}
           >
-            <RefreshCw size={18} strokeWidth={1.75} className={sync?.running ? 'spin' : ''} />
+            <Search size={18} strokeWidth={1.75} />
           </button>
           {issues > 0 && (
             <Link
@@ -717,12 +759,17 @@ export function FieldMap({
       )}
       <div className="field-under-top">
         {(gps || form) && (
-          <span
-            className={`field-gps ${accuracy === null ? '' : accuracy <= 5 ? 'good' : accuracy <= 15 ? 'fair' : 'poor'}`}
-          >
+          <span className={`field-gps ${quality}`}>
+            <i className="field-dot" />
             {accuracy === null
               ? tx('Mencari GPS…', 'Finding GPS…')
-              : tx('Akurasi GPS ±{n} m', 'GPS accuracy ±{n} m', { n: accuracy })}
+              : `${
+                  quality === 'good'
+                    ? tx('GPS akurat', 'Good GPS')
+                    : quality === 'fair'
+                      ? tx('GPS cukup', 'Fair GPS')
+                      : tx('GPS lemah', 'Weak GPS')
+                } · ±${accuracy} m`}
           </span>
         )}
         {!form && (d.status === 'unavailable' || noBasemap) && (
@@ -760,13 +807,13 @@ export function FieldMap({
 
       {(!sheet || form) && (
         <MapControls
-          bearing={bearing}
+          bearing={turn.bearing}
+          turned={Math.abs(turn.bearing) > 0.5 || turn.pitch > 0.5}
           follow={follow}
           hasFix={!!gps}
           capturing={form}
           onNorth={() => mapRef.current?.easeTo({ bearing: 0, pitch: 0 })}
           onZoom={(by) => mapRef.current?.zoomTo(mapRef.current.getZoom() + by)}
-          onLegend={() => setSheet({ kind: 'legend' })}
           onLayers={() => setSheet({ kind: 'layers' })}
           onLocate={locate}
           onAdd={editable.length ? add : undefined}
@@ -798,7 +845,15 @@ export function FieldMap({
           onClose={close}
         />
       )}
-      {sheet?.kind === 'legend' && <LegendSheet layers={layers} onClose={close} />}
+      {sheet?.kind === 'search' && (
+        <SearchSheet
+          layers={layers.filter((l) => datasetOf(l.id) && (layerPopup(l).enabled || canEdit(l)))}
+          schemaOf={(l) => datasetOf(l.id)?.meta.schema}
+          idOf={(l, fid) => datasetOf(l.id)?.rows[fid]?.id}
+          onPick={(l, id) => showFeature(l, id)}
+          onClose={close}
+        />
+      )}
       {sheet?.kind === 'add' && (
         <FieldSheet
           title={<strong>{tx('Tambah ke layer', 'Add to layer')}</strong>}

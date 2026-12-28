@@ -105,30 +105,36 @@
   margin-left: auto;
   margin-right: auto;
 }
-.field-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3) 0 0;
-  font-size: var(--text-base);
-  color: var(--text-2);
+/* Is everything sent? The first thing an officer wants to know. */
+.field-status {
+  margin-top: var(--space-4);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
 }
-.field-alert {
+.field-status-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+.field-status-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-lg);
-  background: var(--warning-soft);
-  color: var(--warning);
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
   font-size: var(--text-md);
   font-weight: 600;
   text-decoration: none;
 }
-.field-alert.info {
-  background: var(--accent-soft);
-  color: var(--accent-soft-text);
+.field-status-row.warn {
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .field-list {
   padding-top: var(--space-2);
@@ -265,6 +271,10 @@
   background: var(--surface-hover);
   color: var(--text-3);
 }
+.field-card-icon.wait {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
 .field-state {
   display: flex;
   align-items: center;
@@ -286,13 +296,27 @@
 .field-state.warn {
   color: var(--warning);
 }
-.field-pre {
-  white-space: pre-wrap;
-  word-break: break-all;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+.field-edited {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+.field-edited dl {
+  margin: 0;
+}
+.field-edited dl > div {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  font-size: var(--text-md);
+}
+.field-edited dt {
+  flex: 0 0 40%;
   color: var(--text-3);
-  margin: var(--space-1-5) 0;
+}
+.field-edited dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .field-empty {
   padding: var(--space-12) var(--space-6);
@@ -551,17 +575,25 @@
   flex: 1;
   min-width: 0;
   max-width: 420px;
-  height: 44px;
+  height: 48px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 0 var(--space-4);
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 2px 0 var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
   background: var(--surface);
   box-shadow: var(--shadow-md);
 }
-.field-top-title > * {
+.field-top-title > div {
+  flex: 1;
+  min-width: 0;
+}
+.field-top-title .field-icon {
+  border-radius: 50%;
+}
+.field-top-title > div > * {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -597,6 +629,9 @@ a.field-round {
   top: calc(env(safe-area-inset-top) + var(--space-3));
 }
 .field-gps {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-full);
   background: var(--surface);
@@ -604,6 +639,9 @@ a.field-round {
   box-shadow: var(--shadow-sm);
   font-size: var(--text-base);
   font-variant-numeric: tabular-nums;
+}
+.field-gps .field-dot {
+  background: currentColor;
 }
 .field-gps.good {
   color: var(--success);
@@ -741,6 +779,13 @@ a.field-round {
   display: flex;
   flex-direction: column;
 }
+.field-sheet-layer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-base);
+  color: var(--text-2);
+}
 .field-sheet-title > * {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -770,7 +815,7 @@ a.field-round {
 .field-card .field-btn {
   height: 44px;
 }
-.field-form > label:not(.check) {
+.field-form > label:not(.check, .field-search) {
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
@@ -779,7 +824,7 @@ a.field-round {
   font-weight: 500;
   color: var(--text-2);
 }
-.field-form > label.check:not(.field-layer) {
+.field-form > label.check {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -789,29 +834,174 @@ a.field-round {
   font-weight: 500;
   color: var(--text-2);
 }
-.field-form input:not([type='checkbox']),
-.field-form select {
+.field-form > label:not(.field-search) :is(input:not([type='checkbox']), select, textarea) {
   min-height: 46px;
-  padding: 0 var(--space-3);
+  padding-inline: var(--space-3);
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-strong);
   background: var(--surface-2);
   color: var(--text);
   font-size: var(--text-lg);
 }
-.field-form input[type='file'] {
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-base);
+.field-form textarea {
+  field-sizing: content;
+  max-height: 40vh;
+  padding-block: 10px;
+  resize: none;
+  font-family: inherit;
+  line-height: 1.45;
 }
-.field-form input:focus {
+.field-form :is(input, textarea):focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--ring);
 }
-.field-form input[type='checkbox']:not(.field-switch) {
-  width: 24px;
-  height: 24px;
-  accent-color: var(--accent);
+.field-label {
+  font-size: var(--text-md);
+  font-weight: 500;
+  color: var(--text-2);
+}
+.field-required {
+  color: var(--danger);
+}
+/* What stopped the save; the note stays in sight above it. */
+.field-form > .field-note.err {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+}
+.field-form .bad :is(input, select, textarea),
+.field-form .bad.field-choice > div > label {
+  border-color: var(--danger);
+}
+/* ---- a choice as buttons */
+.field-choice {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+.field-choice > legend {
+  padding: 0;
+}
+.field-choice > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1-5);
+}
+.field-choice > div > label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 46px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.field-choice > div > label.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.field-choice > div > label:has(:focus-visible),
+.field-photo-add:has(:focus-visible) {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+.field-choice:disabled > div > label {
+  opacity: 0.6;
+  cursor: default;
+}
+/* ---- photos and files */
+.field-photos {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.field-photos ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.field-photo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.field-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.field-photo > span {
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 44px to the finger, a small disc to the eye. */
+.field-photo button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.field-photo button svg {
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.field-photo-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.field-photo-add {
+  position: relative;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--accent-soft-text);
+  font-size: var(--text-md);
+  font-weight: 600;
+  cursor: pointer;
 }
 .field-switch {
   appearance: none;
@@ -823,6 +1013,9 @@ a.field-round {
   border-radius: var(--radius-full);
   background: var(--border-strong);
   cursor: pointer;
+}
+.field-form > .field-search {
+  margin: 0 0 var(--space-2);
 }
 .field-switch::before {
   content: '';
@@ -874,8 +1067,17 @@ a.field-round {
   text-decoration: none;
   cursor: pointer;
 }
+.field-layer {
+  border-bottom: 0;
+}
+.field-layer-row {
+  border-bottom: 1px solid var(--border);
+}
+.field-layer-row .lg {
+  padding: 0 0 var(--space-3) var(--space-8);
+}
 .field-pick:last-child,
-.field-layer:last-child {
+.field-layer-row:last-child {
   border-bottom: 0;
 }
 .field-pick:disabled {
@@ -890,19 +1092,6 @@ a.field-round {
 div.field-layer {
   cursor: default;
 }
-.field-legend {
-  padding: var(--space-2-5) 0;
-  border-bottom: 1px solid var(--border);
-}
-.field-legend:last-child {
-  border-bottom: 0;
-}
-.field-legend-name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-weight: 500;
-}
 
 /* ---- coordinates, length or area */
 .field-geometry {
@@ -916,6 +1105,13 @@ div.field-layer {
   border-radius: var(--radius-lg);
   background: var(--surface-2);
   border: 1px solid var(--border);
+}
+.field-form .fp-table {
+  margin-bottom: var(--space-4);
+}
+.field-form :is(.fp-table th, .fp-table td) {
+  padding: var(--space-2) 0;
+  font-size: var(--text-md);
 }
 .field-geometry-value {
   display: flex;

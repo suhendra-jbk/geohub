@@ -22,11 +22,14 @@ export interface PopupHit {
 export function PopupBody({
   layer,
   props,
-  coordinates
+  coordinates,
+  heading = true
 }: {
   layer: LayerItem
   props: Record<string, unknown>
   coordinates?: [number, number]
+  /** False when the title is shown around it. */
+  heading?: boolean
 }) {
   const popup = layerPopup(layer)
   const fields = layerFields(layer)
@@ -38,7 +41,7 @@ export function PopupBody({
     : fields.filter((f) => f.visible)
   return (
     <>
-      <div className="fp-title">{title || layer.name}</div>
+      {heading && <div className="fp-title">{title || layer.name}</div>}
       {popup.mode !== 'fields' && popup.text.trim() && (
         <div className="fp-text">
           <Markdown text={renderTemplate(popup.text, props, fields)} breaks />

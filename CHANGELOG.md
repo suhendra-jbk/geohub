@@ -4,6 +4,16 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- GeoHub Field: find a feature on the map by its name or any other value, also offline.
+- GeoHub Field: photos and files are shown in the form before saving, and can be taken out again. *Take a photo* opens the camera.
+- GeoHub Field: after saving, a message says whether the feature was sent, is only on this device, or needs a look.
+
+### Changed
+- GeoHub Field: new look. The list of maps starts with one card that says whether everything is sent. On the map, layers and legend are one panel, and the compass only shows when the map is turned or tilted.
+- GeoHub Field: up to five short choices are buttons instead of a list, long text is fully visible while typing, and fields that stop a save are marked.
+- GeoHub Field: a feature shows the labels of choices instead of their codes, and *Sync issues* lists what was entered instead of raw data.
+
 ## [0.18.0] - 2026-12-28
 
 ### Added

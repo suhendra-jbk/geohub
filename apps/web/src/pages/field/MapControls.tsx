@@ -1,27 +1,28 @@
-import { Layers, List, LocateFixed, Minus, Plus } from 'lucide-react'
+import { Layers, LocateFixed, Minus, Plus } from 'lucide-react'
 import { tx } from '../../i18n'
 
 /** The buttons on the map, in one stack within reach of the thumb. */
 export function MapControls({
   bearing,
+  turned,
   follow,
   hasFix,
   capturing,
   onNorth,
   onZoom,
-  onLegend,
   onLayers,
   onLocate,
   onAdd
 }: {
   bearing: number
+  /** Not facing north, or tilted: only then there is something for the compass to do. */
+  turned: boolean
   follow: boolean
   hasFix: boolean
   /** While a shape is being placed only GPS is left. */
   capturing: boolean
   onNorth: () => void
   onZoom: (by: 1 | -1) => void
-  onLegend: () => void
   onLayers: () => void
   onLocate: () => void
   /** Absent when no layer can be edited. */
@@ -50,23 +51,23 @@ export function MapControls({
               onZoom(-1)
             )}
           </div>
+          {turned &&
+            button(
+              tx('Kompas: hadapkan ke utara', 'Compass: face north'),
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                style={{ transform: `rotate(${-bearing}deg)` }}
+                aria-hidden
+              >
+                <path d="M12 2 8 12h8z" fill="var(--danger)" />
+                <path d="M12 22 8 12h8z" fill="var(--text-3)" />
+              </svg>,
+              onNorth
+            )}
           {button(
-            tx('Kompas: hadapkan ke utara', 'Compass: face north'),
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              style={{ transform: `rotate(${-bearing}deg)` }}
-              aria-hidden
-            >
-              <path d="M12 2 8 12h8z" fill="var(--danger)" />
-              <path d="M12 22 8 12h8z" fill="var(--text-3)" />
-            </svg>,
-            onNorth
-          )}
-          {button(tx('Legenda', 'Legend'), <List size={22} strokeWidth={1.75} />, onLegend)}
-          {button(
-            tx('Daftar layer', 'Layer list'),
+            tx('Layer & legenda', 'Layers & legend'),
             <Layers size={22} strokeWidth={1.75} />,
             onLayers
           )}
