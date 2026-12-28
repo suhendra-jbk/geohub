@@ -20,6 +20,7 @@ import { LoginPage } from './pages/auth/LoginPage'
 import { registerServiceWorker } from './pwa'
 import { ThemeProvider } from './theme'
 import { DialogHost } from './components/dialogs'
+import { Loading } from './components/ui/Loading'
 
 // Heavy or rarely used screens are split into their own chunks.
 const AddVectorAssetPage = lazy(() =>
@@ -122,22 +123,20 @@ class ErrorBoundary extends React.Component<
 /** `/`: the portal home when signed in, the public page otherwise. */
 function HomeRoute() {
   const { user, loading } = useAuth()
-  if (loading) return <Loading />
+  if (loading) return <Loading size="page" />
   return user ? (
     portal(<HomePage />)
   ) : (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Loading size="page" />}>
       <PublicHomePage />
     </Suspense>
   )
 }
 
-const Loading = () => <div className="app-loading">{tx('Memuat…', 'Loading…')}</div>
-
 const portal = (el: React.ReactNode) => (
   <RequireAuth>
     <PortalLayout>
-      <Suspense fallback={<Loading />}>{el}</Suspense>
+      <Suspense fallback={<Loading size="page" />}>{el}</Suspense>
     </PortalLayout>
   </RequireAuth>
 )
@@ -151,7 +150,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <DialogHost />
             <AuthProvider>
               <BrandingProvider>
-                <Suspense fallback={<Loading />}>
+                <Suspense fallback={<Loading size="page" />}>
                   <Routes>
                     <Route path="/login" element={<LoginPage />} />
 
@@ -159,7 +158,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                     <Route
                       path="/p/:id"
                       element={
-                        <Suspense fallback={<Loading />}>
+                        <Suspense fallback={<Loading size="page" />}>
                           <PublicAssetPage />
                         </Suspense>
                       }

@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { fetchRelated, type AssetRelation } from '../../services/api'
 import { tx } from '../../i18n'
 import { Pager, usePages } from '../ui'
+import { Loading } from '../ui/Loading'
 
 /** Side panel: one parent feature's records in a related table (read with the table's own access). */
 export function RelatedRecordsPanel(props: {
@@ -36,7 +37,7 @@ export function RelatedRecordsPanel(props: {
         </button>
       </header>
       {err && <div className="gh-alert err">{err}</div>}
-      {!rows && !err && <p className="gh-muted small">{tx('Memuat…', 'Loading…')}</p>}
+      {!rows && !err && <Loading />}
       {rows && rows.length === 0 && (
         <p className="gh-muted small">
           {tx('Belum ada catatan untuk fitur ini.', 'No records for this feature yet.')}

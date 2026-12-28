@@ -37,6 +37,7 @@ import { Facts } from '../catalogue/StepForm'
 import { columnsText, ImportDialog } from './ImportDialog'
 import { pathTo, ROOT, searchLevels, unread, type DsLevels } from '../../lib/dsLevels'
 import { Pager, usePages } from '../ui'
+import { Loading } from '../ui/Loading'
 import './datasource.css'
 
 const ICONS: Record<string, typeof Folder> = {
@@ -391,11 +392,9 @@ function Levels({
         })}
       </ul>
       {reading && (
-        <p className="gh-muted small" role="status">
-          {needle
-            ? tx('Mencari di folder lain…', 'Searching other folders…')
-            : tx('Memuat…', 'Loading…')}
-        </p>
+        <Loading
+          label={needle ? tx('Mencari di folder lain…', 'Searching other folders…') : undefined}
+        />
       )}
       {!reading && !err && items?.length === 0 && (
         <p className="gh-muted small">
@@ -570,7 +569,7 @@ function ResourcePreview({
         )}
       </div>
       {err && <div className="gh-alert err">{err}</div>}
-      {!pv && !err && <p className="gh-muted small">{tx('Memuat…', 'Loading…')}</p>}
+      {!pv && !err && <Loading />}
       {pv && pv.rows.length === 0 && (
         <p className="gh-muted small">{tx('Tidak ada baris.', 'No rows.')}</p>
       )}

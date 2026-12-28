@@ -12,6 +12,7 @@ import type { AppConfig } from '../../appbuilder/types'
 import { AppView, normalizeConfig } from '../../appbuilder/AppView'
 import '../../styles/appbuilder.css'
 import { tx } from '../../i18n'
+import { Loading } from '../../components/ui/Loading'
 
 /** Published app. Public apps open without signing in (data still obeys dataset access). */
 export function AppViewerPage() {
@@ -66,8 +67,7 @@ export function AppViewerPage() {
         </div>
       </div>
     )
-  if (!app || !asset)
-    return <div className="app-loading">{tx('Memuat aplikasi…', 'Loading app…')}</div>
+  if (!app || !asset) return <Loading size="page" label={tx('Memuat aplikasi…', 'Loading app…')} />
 
   const canEdit = asset.permission === 'edit' || asset.permission === 'manage'
   const actions = (

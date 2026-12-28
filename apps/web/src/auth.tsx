@@ -14,6 +14,7 @@ import { isSessionEnded, onRefresh } from './services/api/http'
 import { mapUser } from './services/api/auth'
 import { UserProfile } from './types/portal'
 import { tx } from './i18n'
+import { Loading } from './components/ui/Loading'
 
 interface AuthContextValue {
   user: UserProfile | null
@@ -125,7 +126,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   }, [loading, user, navigate, location.pathname])
 
   if (loading) {
-    return <div className="app-loading">{tx('Memuat…', 'Loading…')}</div>
+    return <Loading size="page" />
   }
   if (!user) return null
   return <>{children}</>

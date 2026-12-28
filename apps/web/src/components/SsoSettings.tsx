@@ -9,6 +9,7 @@ import {
   type SsoTestResult
 } from '../services/api'
 import { tx } from '../i18n'
+import { Loading } from './ui/Loading'
 
 const err = (e: unknown) => (e instanceof ApiError ? e.message : String((e as Error)?.message ?? e))
 
@@ -54,12 +55,7 @@ export function SsoSettings() {
       .catch((e) => setMsg({ ok: false, text: err(e) }))
   }, [apply])
 
-  if (!settings || !form)
-    return msg ? (
-      <div className="gh-alert err">{msg.text}</div>
-    ) : (
-      <div className="gh-muted">{tx('Memuat…', 'Loading…')}</div>
-    )
+  if (!settings || !form) return msg ? <div className="gh-alert err">{msg.text}</div> : <Loading />
 
   const set = (patch: Partial<Form>) => {
     setForm({ ...form, ...patch })

@@ -25,6 +25,7 @@ import { fetchLayerSource, layerSourceId } from '../../appbuilder/layerSource'
 import { Facts, StepForm } from '../../components/catalogue/StepForm'
 import '../../styles/appbuilder.css'
 import { confirmDialog } from '../../components/dialogs'
+import { Loading } from '../../components/ui/Loading'
 
 /** Schematic preview of a layout: one rounded block per widget, shaded by category. */
 export function LayoutThumb({ app }: { app: Pick<AppConfig, 'layouts' | 'widgets'> }) {
@@ -397,10 +398,14 @@ export function AppBuilderPage() {
       <div className="toolbar">
         <SearchInput value={q} onChange={setQ} placeholder={tx('Cari aplikasi…', 'Search apps…')} />
         <span className="toolbar-count">
-          {loading ? tx('Memuat…', 'Loading…') : tx('{n} aplikasi', '{n} apps', { n: total })}
+          {loading
+            ? apps.length > 0 && <Loading size="inline" />
+            : tx('{n} aplikasi', '{n} apps', { n: total })}
         </span>
       </div>
-      {!loading && apps.length === 0 ? (
+      {loading && apps.length === 0 ? (
+        <Loading />
+      ) : apps.length === 0 ? (
         <EmptyState
           icon={LayoutTemplate}
           title={

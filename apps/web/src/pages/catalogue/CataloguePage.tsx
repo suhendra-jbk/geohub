@@ -62,6 +62,7 @@ import { assetRoute } from '../../lib/assetRoute'
 import { ItemMenu } from '../../components/catalogue/ItemMenu'
 import '../../styles/catalogue.css'
 import { confirmDialog, errorDialog } from '../../components/dialogs'
+import { Loading } from '../../components/ui/Loading'
 
 type TabId = 'all' | 'mine' | 'shared' | 'favorites'
 const TYPES = [
@@ -669,7 +670,9 @@ export function CataloguePage() {
               <option value="views">{tx('Paling banyak dilihat', 'Most viewed')}</option>
             </select>
             <span className="toolbar-count">
-              {loading ? tx('Memuat…', 'Loading…') : tx('{n} aset', '{n} assets', { n: total })}
+              {loading
+                ? items.length > 0 && <Loading size="inline" />
+                : tx('{n} aset', '{n} assets', { n: total })}
             </span>
             <div className="seg">
               <button
@@ -734,7 +737,9 @@ export function CataloguePage() {
             </div>
           )}
 
-          {!loading && items.length === 0 ? (
+          {loading && items.length === 0 ? (
+            <Loading />
+          ) : items.length === 0 ? (
             <EmptyState
               icon={Inbox}
               title={

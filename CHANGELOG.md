@@ -11,6 +11,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - App Builder: the logo in the header and the image widget can be uploaded (PNG, JPEG, WebP or SVG), besides linked. Large images are made smaller. The image is kept in the app, so everyone who can open the app sees it.
 
 ### Changed
+- Asset settings: *Delete asset* is now under *Actions*.
+- While a page, list or widget loads, a light runs along three rings instead of the text *Loading…*. It stands still for people who turned animations off, and screen readers still hear what is loading.
 - App Builder: making a widget wider makes the widgets beside it narrower, and stops when they are at their smallest. They used to move below.
 - App Builder: new editor. The widget and settings panels close, and float over the canvas below 1100px, so apps can be edited on a tablet or phone. Settings are in sections that fold, and the page without apps shows the templates.
 - App Builder: charts have new colors that start with emerald, also in saved apps. Colors set by hand stay. In a new *Operations Dashboard* the donut chart has a legend.

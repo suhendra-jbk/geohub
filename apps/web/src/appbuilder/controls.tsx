@@ -9,6 +9,7 @@ import { checkRoom, IMAGE_TYPES, imageUrl, isUploaded, readImage, type ImageLimi
 import { PALETTES } from './palette'
 import type { AppConfig } from './types'
 import { tx } from '../i18n'
+import { Loading } from '../components/ui/Loading'
 
 export const AppConfigCtx = createContext<AppConfig | null>(null)
 export const useAppConfig = () => useContext(AppConfigCtx)
@@ -497,9 +498,11 @@ export function FieldsPick({
         ))}
         {!ds.fields.length && (
           <span className="ab-field-hint">
-            {source
-              ? tx('Memuat kolom…', 'Loading fields…')
-              : tx('Pilih sumber data dulu', 'Choose a data source first')}
+            {source ? (
+              <Loading size="inline" label={tx('Memuat kolom…', 'Loading fields…')} />
+            ) : (
+              tx('Pilih sumber data dulu', 'Choose a data source first')
+            )}
           </span>
         )}
       </div>

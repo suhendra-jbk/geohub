@@ -13,6 +13,7 @@ import {
 import { tx } from '../../i18n'
 import { confirmDialog, errorDialog } from '../dialogs'
 import { Pager, usePages } from '../ui'
+import { Loading } from '../ui/Loading'
 
 /** Settings → Relations: link this spatial dataset to child tables (1:N). */
 export function RelationsPanel({
@@ -102,7 +103,7 @@ export function RelationsPanel({
       </p>
       {err && <div className="gh-alert err">{err}</div>}
       {rels === null ? (
-        <p className="gh-muted">{tx('Memuat…', 'Loading…')}</p>
+        <Loading />
       ) : rels.length === 0 ? (
         <p className="gh-muted">{tx('Belum ada relasi.', 'No relations yet.')}</p>
       ) : (

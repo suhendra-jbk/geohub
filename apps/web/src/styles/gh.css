@@ -626,6 +626,89 @@ input[type='file']::file-selector-button {
   color: var(--text-3);
   font-size: var(--text-base);
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* <Loading>: faint rings, and a light that runs along each of them. */
+.ui-loading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  color: var(--accent);
+  /* A short wait shows nothing, so quick loads do not flash. */
+  animation: ui-loading-in 0.4s 0.15s both;
+}
+/* The stroke is about 1.5px in every size. */
+.ui-loading svg {
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.ui-loading circle {
+  opacity: 0.2;
+}
+.ui-loading .run {
+  opacity: 1;
+  stroke-dasharray: 0.3 0.7;
+  animation: ui-loading-run 2.2s cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite;
+}
+/* Negative, so the lines start apart instead of waiting for each other. */
+.ui-loading g:nth-child(2) .run {
+  animation-delay: -0.25s;
+}
+.ui-loading g:nth-child(3) .run {
+  animation-delay: -0.5s;
+}
+.ui-loading-page {
+  height: 100vh;
+  background: var(--bg);
+}
+.ui-loading-page svg {
+  width: 64px;
+  height: 64px;
+  stroke-width: 1.75;
+}
+.ui-loading-inline {
+  display: inline-flex;
+  padding: 0;
+  vertical-align: middle;
+}
+.ui-loading-inline svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 5.5;
+}
+/* Three lines do not fit in the height of a line of text. */
+.ui-loading-inline g:nth-child(2) {
+  display: none;
+}
+@keyframes ui-loading-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ui-loading-run {
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-loading .run {
+    animation: none;
+  }
+}
+
 .offline-banner {
   display: flex;
   align-items: center;
