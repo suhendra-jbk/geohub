@@ -13,10 +13,12 @@ Build web apps and dashboards without code, from widgets bound to datasets or to
 - Widgets sit on a drag-and-drop grid (react-grid-layout), with separate desktop and phone layouts.
 - The editor has the widgets on the left, the canvas in the middle and the settings on the right: of the selected widget, or of the app when none is selected. Both panels close. Below 1100px they float over the canvas, one at a time. Below 768px the editor starts in the phone layout.
 - *Phone layout* in the app settings moves widgets up and down without dragging (`appbuilder/phoneOrder.ts`). It is offered while the widgets are stacked in one column; *Rebuild from desktop* gets back to that.
+- Dragging the left or right edge of a widget outward makes the widgets beside it narrower, one after the other down to their smallest width, and then stops (`appbuilder/resizeBeside.ts`). The grid library would move them below.
 - *Save* puts the changes live for everyone with access: there is no separate draft. The badge beside the title says whether there are unsaved changes, and *Open* shows the saved version.
 - Chart colors are in `appbuilder/palette.ts`, one list per theme, always used in the same order. Each was checked for contrast with the card and for color blindness between neighbours.
 - Templates: Blank Canvas, Map Viewer, Showcase Map, KPI Dashboard, Operations Dashboard, Data Editor, Data Explorer, Analytic Report.
 - There are 21 widgets: map, legend, layer list, basemap gallery, search, bookmarks, coordinates, table, details, list, filter, editor, export, chart (13 kinds, Apache ECharts), KPI, gauge, text, image, embed, button, divider.
+- The header logo and the image widget take an https link or an uploaded file (`appbuilder/image.ts`). The browser makes a large file smaller: a logo to 512 px and 100 KB, an image to 1600 px and 300 KB.
 - Filters, selection and map extent are shared across widgets, keyed by **source id**.
 - Each dataset is fetched once per app (`appbuilder/data.tsx`). All reads still go through the dataset's permissions and row/column policies.
 
@@ -48,16 +50,18 @@ Build web apps and dashboards without code, from widgets bound to datasets or to
   - A copy of the map drifts from it.
   - An iframe cannot take part in filters and selection.
 - **A layer is its own source,** not a dataset plus a per-widget "layer" setting. Every widget then works unchanged and applies the filter the same way. The cost is that a layer source and its raw dataset are separate sources, as in ArcGIS Experience Builder.
+- **Uploaded images are in the app's config,** as data URLs. They follow the access of the app, also a public one, and need no storage or clean-up of their own. Listings (`GET /api/assets`) leave them out, because each app could add up to 1 MB.
 
 ## Limits
 
+- An app with its uploaded images can be 1 MB, so about three large images. Others need a link.
 - No map editing from App Builder.
 - No live refresh when the map changes while the app is open; the change shows on the next load.
 - OGC, raster, tile and inline layers cannot be data sources.
 
 ## Tests
 
-`apps/web/src/appbuilder/appbuilder.test.ts` covers the contrast of the chart colors and the phone order (`npm test`). The rest is checked with `npm run typecheck`, `npm run lint` and in a browser:
+`apps/web/src/appbuilder/appbuilder.test.ts` covers the contrast of the chart colors, the phone order, resizing sideways and the images (`npm test`). The rest is checked with `npm run typecheck`, `npm run lint` and in a browser:
 - a linked app matches Map Studio;
 - filters narrow the map;
 - clicking selects and highlights;

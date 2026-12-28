@@ -9,4 +9,5 @@ export const APP_VERSION: string = envVersion && envVersion.length > 0 ? envVers
 export const BUILD_VERSION: string = import.meta.env.DEV ? 'dev' : APP_VERSION
 
 /** `0.17.0` as `v0.17.0`; `dev` stays as it is. */
-export const versionLabel = (version: string): string => (/^\d/.test(version) ? `v${version}` : version)
+export const versionLabel = (version: string): string =>
+  /^\d/.test(version) ? `v${version}` : version

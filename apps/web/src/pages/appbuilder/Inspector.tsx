@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronUp, PanelRightClose, Settings2, X } from 'lucide-react'
-import { Num, Pick, Section, Seg, Text, Toggle } from '../../appbuilder/controls'
+import { ImageField, Num, Pick, Section, Seg, Text, Toggle } from '../../appbuilder/controls'
+import { LOGO } from '../../appbuilder/image'
 import { movePhone, phoneOrder } from '../../appbuilder/phoneOrder'
 import {
   deriveSmall,
@@ -136,11 +137,13 @@ export function AppPanel({
           value={app.header.subtitle}
           onChange={(v) => onChange((a) => ({ ...a, header: { ...a.header, subtitle: v } }))}
         />
-        <Text
-          label={tx('URL logo', 'Logo URL')}
-          value={app.header.logoUrl ?? ''}
+        <ImageField
+          label="Logo"
+          linkLabel={tx('Tautan logo', 'Logo link')}
+          value={app.header.logoUrl}
+          app={app}
+          limit={LOGO}
           onChange={(v) => onChange((a) => ({ ...a, header: { ...a.header, logoUrl: v } }))}
-          placeholder="https://…"
         />
       </Section>
       <Section title={tx('Tata letak', 'Layout')}>

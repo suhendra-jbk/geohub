@@ -182,6 +182,9 @@ pub async fn list(State(state): State<AppState>, MaybeAuth(p): MaybeAuth, Query(
     for a in items.iter_mut().filter(|a| a.asset_type == "datasource") {
         a.config = datasource::public_config(&a.config);
     }
+    for a in items.iter_mut().filter(|a| a.asset_type == "app") {
+        drop_uploaded_images(&mut a.config);
+    }
     let mut res = Json(items).into_response();
     res.headers_mut().insert("x-total-count", HeaderValue::from(total));
     res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
@@ -303,6 +306,17 @@ fn split_inline_data(config: &mut Value) -> Option<Value> {
     match obj.get("data") {
         Some(d) if d.get("type").and_then(Value::as_str) == Some("FeatureCollection") => obj.remove("data"),
         _ => None,
+    }
+}
+
+/// An app keeps its uploaded images in its config as data URLs. A listing shows none of them and would
+/// carry up to 1 MB for each app, so there they are left out.
+fn drop_uploaded_images(config: &mut Value) {
+    match config {
+        Value::String(s) if s.starts_with("data:image/") => s.clear(),
+        Value::Array(a) => a.iter_mut().for_each(drop_uploaded_images),
+        Value::Object(o) => o.values_mut().for_each(drop_uploaded_images),
+        _ => {}
     }
 }
 
@@ -960,4 +974,27 @@ pub async fn effective_access(
         out["fields"] = json!(access.fields.as_list());
     }
     Ok(Json(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listings_leave_out_uploaded_images() {
+        let mut c = json!({
+            "header": { "title": "A", "logoUrl": "data:image/png;base64,AAAA" },
+            "widgets": { "w1": { "type": "image", "props": { "url": "data:image/webp;base64,AAAA", "alt": "x" } },
+                         "w2": { "type": "image", "props": { "url": "https://example.com/a.png" } } }
+        });
+        drop_uploaded_images(&mut c);
+        assert_eq!(
+            c,
+            json!({
+                "header": { "title": "A", "logoUrl": "" },
+                "widgets": { "w1": { "type": "image", "props": { "url": "", "alt": "x" } },
+                             "w2": { "type": "image", "props": { "url": "https://example.com/a.png" } } }
+            })
+        );
+    }
 }

@@ -1,10 +1,11 @@
 // Small form controls used by widget settings panels.
-import { ChevronDown } from 'lucide-react'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { ChevronDown, ImagePlus, Trash2 } from 'lucide-react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isTable, searchAssets } from '../services/api'
 import type { PortalAsset } from '../types/portal'
 import { useDataset, type FieldType } from './data'
 import { isHostedDataset, layerSourceId, loadMap, parseLayerSource } from './layerSource'
+import { checkRoom, IMAGE_TYPES, imageUrl, isUploaded, readImage, type ImageLimit } from './image'
 import { PALETTES } from './palette'
 import type { AppConfig } from './types'
 import { tx } from '../i18n'
@@ -130,6 +131,94 @@ export function Text({
         />
       )}
     </Row>
+  )
+}
+
+/** An image that is uploaded, or linked with an https address. */
+export function ImageField({
+  label,
+  linkLabel,
+  value,
+  app,
+  limit,
+  onChange
+}: {
+  label: string
+  linkLabel: string
+  value: string | undefined
+  app: AppConfig
+  limit: ImageLimit
+  onChange: (v: string) => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const uploaded = isUploaded(value)
+  const src = imageUrl(value)
+  const pick = async (file: File | undefined) => {
+    if (!file) return
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await readImage(file, limit)
+      checkRoom(app, value, next)
+      onChange(next)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="ab-field" role="group" aria-label={label}>
+      <span className="ab-field-label">{label}</span>
+      {src && <img className="ab-image-preview" src={src} alt="" referrerPolicy="no-referrer" />}
+      <div className="ab-image-actions">
+        <input
+          ref={input}
+          type="file"
+          accept={IMAGE_TYPES}
+          hidden
+          onChange={(e) => {
+            void pick(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+        <button
+          type="button"
+          className="gh-btn ghost small"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+        >
+          <ImagePlus size={14} strokeWidth={1.75} />{' '}
+          {busy
+            ? tx('Memproses…', 'Processing…')
+            : src
+              ? tx('Ganti gambar', 'Replace image')
+              : tx('Unggah gambar', 'Upload image')}
+        </button>
+        {src && (
+          <button type="button" className="gh-btn ghost small" onClick={() => onChange('')}>
+            <Trash2 size={14} strokeWidth={1.75} /> {tx('Hapus', 'Remove')}
+          </button>
+        )}
+      </div>
+      {error ? (
+        <span className="ab-field-hint err" role="alert">
+          {error}
+        </span>
+      ) : (
+        <span className="ab-field-hint">
+          {tx(
+            'PNG, JPEG, WebP, atau SVG. Gambar besar diperkecil otomatis.',
+            'PNG, JPEG, WebP or SVG. Large images are made smaller automatically.'
+          )}
+        </span>
+      )}
+      {!uploaded && (
+        <Text label={linkLabel} value={value ?? ''} onChange={onChange} placeholder="https://…" />
+      )}
+    </div>
   )
 }
 

@@ -1,6 +1,7 @@
 // Content widgets: Text (safe Markdown subset), Image, Embed, Button, Divider.
 import { ExternalLink, ImageOff } from 'lucide-react'
 import { collectionBBox, useAppData } from '../data'
+import { imageUrl } from '../image'
 import type { WidgetConfig } from '../types'
 import { Markdown, safeUrl } from '../../components/Markdown'
 import { tx } from '../../i18n'
@@ -19,11 +20,15 @@ export function TextWidget({ w }: { w: WidgetConfig }) {
 
 export function ImageWidget({ w }: { w: WidgetConfig }) {
   const p = w.props
-  const src = safeUrl(p.url)
+  const src = imageUrl(p.url)
   if (!src)
     return (
       <div className="ab-placeholder">
-        <ImageOff size={18} strokeWidth={1.5} /> Masukkan URL gambar (https)
+        <ImageOff size={18} strokeWidth={1.5} />{' '}
+        {tx(
+          'Unggah gambar di pengaturan widget, atau isi tautannya',
+          'Upload an image in the widget settings, or enter its link'
+        )}
       </div>
     )
   const img = (

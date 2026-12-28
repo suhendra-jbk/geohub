@@ -1,6 +1,6 @@
 // Chart, KPI and Gauge widgets (Apache ECharts). Charts aggregate client-side
 // over the policy-filtered rows the API returned, and can cross-filter the app.
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -585,6 +585,54 @@ export function ChartWidget({ w }: { w: WidgetConfig }) {
 
 // ---------------------------------------------------------------- KPI
 
+/**
+ * The value of an indicator. The style sheet fits its size to the width of the widget; when even the
+ * smallest size is too wide it is written short (528,8 M), because a cut off number is a wrong one.
+ */
+function KpiValue({
+  value,
+  loading,
+  decimals,
+  compact,
+  prefix,
+  suffix
+}: {
+  value: number
+  loading: boolean
+  decimals: number | undefined
+  compact: boolean
+  prefix: string
+  suffix: string
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(Infinity)
+  useEffect(() => {
+    if (!box.current) return
+    const o = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
+    o.observe(box.current)
+    return () => o.disconnect()
+  }, [])
+  const full = formatNumber(value, decimals, compact)
+  // In characters; what follows the value is half as large.
+  const chars = (v: string) => prefix.length + v.length + (suffix ? suffix.length / 2 + 0.5 : 0)
+  const short = width < chars(full) * KPI_CHAR_MIN
+  const shown = loading ? '…' : short ? formatNumber(value, decimals, true) : full
+  return (
+    <div
+      ref={box}
+      className="ab-kpi-value"
+      style={{ '--chars': Math.max(4, chars(shown)) } as CSSProperties}
+      title={loading ? undefined : `${prefix}${full}${suffix && ` ${suffix}`}`}
+    >
+      {prefix}
+      {shown}
+      {suffix && <small>{suffix}</small>}
+    </div>
+  )
+}
+/** Width of a character at the smallest size of .ab-kpi-value (13px, 0.58em). */
+const KPI_CHAR_MIN = 13 * 0.58
+
 export function KpiWidget({ w }: { w: WidgetConfig }) {
   const p = w.props
   const { rows, status, error } = useRows(p.source, { followMap: p.followMap })
@@ -657,17 +705,23 @@ export function KpiWidget({ w }: { w: WidgetConfig }) {
             <I size={18} strokeWidth={1.75} />
           </span>
         )}
-        <span className="ab-kpi-label">{p.label || w.title}</span>
+        <span className="ab-kpi-label" title={p.label || w.title}>
+          {p.label || w.title}
+        </span>
       </div>
-      <div className="ab-kpi-value">
-        {p.prefix}
-        {status === 'loading' ? '…' : formatNumber(value, p.decimals ?? undefined, !!p.compact)}
-        {p.suffix && <small>{p.suffix}</small>}
-      </div>
+      <KpiValue
+        value={value}
+        loading={status === 'loading'}
+        decimals={p.decimals ?? undefined}
+        compact={!!p.compact}
+        prefix={p.prefix || ''}
+        suffix={p.suffix || ''}
+      />
       {spark?.delta !== null && spark?.delta !== undefined && Number.isFinite(spark.delta) && (
         <div className={`ab-kpi-delta ${spark.delta >= 0 ? 'up' : 'down'}`}>
           {spark.delta >= 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}{' '}
-          {formatNumber(Math.abs(spark.delta), 1)}% vs periode sebelumnya
+          {formatNumber(Math.abs(spark.delta), 1)}%{' '}
+          {tx('vs periode sebelumnya', 'vs previous period')}
         </div>
       )}
       {pct !== null && (
