@@ -11,6 +11,7 @@ import {
   Color,
   FieldPick,
   FieldsPick,
+  ImageField,
   Num,
   Pick,
   Section,
@@ -20,6 +21,7 @@ import {
   Toggle
 } from '../controls'
 import { useAppData } from '../data'
+import { PICTURE } from '../image'
 import { PALETTES } from '../palette'
 import type { AppConfig, WidgetConfig, WidgetProps, WidgetType } from '../types'
 import { CATALOG_LIST, type WidgetMeta } from './catalog'
@@ -927,14 +929,16 @@ function TextSettings({ w, set }: SettingsProps) {
   )
 }
 
-function ImageSettings({ w, set }: SettingsProps) {
+function ImageSettings({ w, app, set }: SettingsProps) {
   return (
     <>
-      <Text
-        label={tx('URL gambar', 'Image URL')}
+      <ImageField
+        label={tx('Gambar', 'Image')}
+        linkLabel={tx('Tautan gambar', 'Image link')}
         value={w.props.url}
+        app={app}
+        limit={PICTURE}
         onChange={(v) => set({ url: v })}
-        placeholder="https://…"
       />
       <Text
         label={tx('Teks alternatif', 'Alt text')}

@@ -1,6 +1,7 @@
 // App chrome (header + body) shared by the builder canvas and the published viewer.
 import type { ReactNode } from 'react'
 import { isAppConfig, reconcileSmall, type AppConfig } from './types'
+import { imageUrl } from './image'
 import { templateById } from './templates'
 import { tx } from '../i18n'
 
@@ -27,8 +28,7 @@ export function AppView({
   children: ReactNode
   actions?: ReactNode
 }) {
-  const logo =
-    app.header.logoUrl && /^https:\/\//.test(app.header.logoUrl) ? app.header.logoUrl : null
+  const logo = imageUrl(app.header.logoUrl)
   return (
     <div className={`ab-app density-${app.theme.density}`}>
       {app.header.show && (

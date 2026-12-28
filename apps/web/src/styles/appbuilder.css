@@ -1,8 +1,11 @@
 /* App Builder — editor, viewer and widgets. Token based (light & dark). */
 
 /* ---------------------------------------------------------------- app chrome */
+/* The page itself never scrolls (base.css), so the viewer does. */
 .ab-viewer {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
   background: var(--bg);
   color: var(--text);
 }
@@ -25,6 +28,8 @@
 .ab-app-logo {
   height: 32px;
   width: auto;
+  max-width: 160px;
+  object-fit: contain;
   border-radius: var(--radius-sm);
 }
 .ab-app-heading h1 {
@@ -151,6 +156,28 @@
 }
 .density-compact .ab-cell.frame-card .ab-cell-body {
   padding: var(--space-2) var(--space-2-5);
+}
+/* What does not fit scrolls. The types left out fit themselves to the widget or scroll inside. */
+.ab-cell:is(.frame-card, .frame-accent):not(
+    .type-map,
+    .type-table,
+    .type-chart,
+    .type-gauge,
+    .type-kpi
+  )
+  .ab-cell-body {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+/* These may be one row high. */
+.ab-canvas .ab-cell:is(.type-coordinates, .type-button, .type-divider) .ab-cell-body {
+  padding-block: 0;
+}
+/* The results of a search hang below the widget. */
+.ab-cell:has(.ab-search-results),
+.ab-cell.type-search:has(.ab-search-results) .ab-cell-body {
+  overflow: visible !important;
 }
 
 /* edit affordances */
@@ -338,7 +365,7 @@
 
 /* ---------------------------------------------------------------- widget basics */
 .ab-placeholder {
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1007,11 +1034,17 @@ textarea.ab-input {
   gap: var(--space-1);
   height: 100%;
   min-height: 0;
+  overflow: hidden auto;
+  container-type: inline-size;
+}
+.ab-kpi > * {
+  flex-shrink: 0;
+  max-width: 100%;
 }
 .ab-kpi.align-center {
   align-items: center;
   text-align: center;
-  justify-content: center;
+  justify-content: safe center;
 }
 .ab-kpi-top {
   display: flex;
@@ -1023,12 +1056,25 @@ textarea.ab-input {
   height: 30px;
 }
 .ab-kpi-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-base);
   font-weight: 500;
   color: var(--text-2);
 }
 .ab-kpi-value {
-  font-size: clamp(var(--text-xl), 2.4vw, 34px);
+  width: 100%;
+  /* As large as the widget has room for: a character is at most about 0.58em wide. */
+  font-size: clamp(
+    13px,
+    calc(100cqi / (var(--chars, 8) * 0.58)),
+    clamp(var(--text-xl), 2.4vw, 34px)
+  );
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -1181,6 +1227,9 @@ textarea.ab-input {
 }
 .ab-button .gh-btn {
   height: 38px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
   text-decoration: none;
 }
 .ab-button .gh-btn.full {
@@ -1201,6 +1250,10 @@ textarea.ab-input {
   background: var(--border);
 }
 .ab-divider em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-style: normal;
 }
 
@@ -1749,6 +1802,24 @@ textarea.ab-input {
   font-size: var(--text-sm);
   color: var(--text-3);
   line-height: 1.4;
+}
+.ab-field-hint.err {
+  color: var(--danger);
+}
+.ab-image-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 96px;
+  padding: var(--space-1);
+  object-fit: contain;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.ab-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
 }
 .ab-toggle {
   display: flex;

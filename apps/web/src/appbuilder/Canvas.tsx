@@ -12,6 +12,7 @@ import {
 import GridLayout, {
   useContainerWidth,
   verticalCompactor,
+  type Compactor,
   type Layout,
   type LayoutItem
 } from 'react-grid-layout'
@@ -27,6 +28,7 @@ import {
   type WidgetConfig,
   type WidgetType
 } from './types'
+import { resizeBeside } from './resizeBeside'
 import { tx } from '../i18n'
 
 class WidgetBoundary extends Component<
@@ -216,6 +218,21 @@ export function AppCanvas({
   }
   const gap = app.grid.gap
 
+  // While a widget is resized: its id and the layout before. The grid would move the widgets beside it
+  // below; this makes them narrower first, and then closes the gaps like the grid does.
+  const resize = useRef<{ id: string; start: Layout } | null>(null)
+  const compactor = useMemo<Compactor>(
+    () => ({
+      ...verticalCompactor,
+      compact: (l, n) => {
+        const r = resize.current
+        const item = r && l.find((x) => x.i === r.id)
+        return verticalCompactor.compact(item ? resizeBeside([...r.start], item, n) : l, n)
+      }
+    }),
+    []
+  )
+
   const handleLayout = (all: Layout) => {
     const next = all.filter((l) => l.i !== '__drop__')
     if (!edit || sameLayout(next, last.current) || sameLayout(next, layout)) return
@@ -267,12 +284,25 @@ export function AppCanvas({
               onDropWidget?.(dragging.type, { x: item.x, y: item.y, w: item.w, h: item.h }, bp)
             dragging.type = null
           }}
-          compactor={verticalCompactor}
+          compactor={compactor}
           onLayoutChange={handleLayout}
           onDragStart={startInteraction}
           onDragStop={stopInteraction}
-          onResizeStart={startInteraction}
-          onResizeStop={stopInteraction}
+          onResizeStart={(start, item) => {
+            if (item) resize.current = { id: item.i, start }
+            startInteraction()
+          }}
+          onResize={(_l, _old, item, placeholder) => {
+            // The outline shows the size it will get, which can be less than the pointer asks for.
+            const r = resize.current
+            const fits =
+              r && item && resizeBeside([...r.start], item, cols).find((x) => x.i === r.id)
+            if (fits && placeholder) Object.assign(placeholder, { x: fits.x, w: fits.w })
+          }}
+          onResizeStop={() => {
+            resize.current = null
+            stopInteraction()
+          }}
           className="ab-grid"
         >
           {layout.map((l) => {

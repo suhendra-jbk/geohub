@@ -620,12 +620,28 @@
 .lp-pal {
   position: relative;
 }
+/* A button in the look of a field (gh.css styles only inputs and selects). */
 .lp-pal-btn {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  width: 100%;
+  height: var(--control-h-md);
+  padding: 0 var(--space-2-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--input-font);
   text-align: left;
   cursor: pointer;
+}
+.lp-pal-btn:focus-visible,
+.lp-pal-btn[aria-expanded='true'] {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
 }
 .lp-pal-btn svg {
   flex: none;
