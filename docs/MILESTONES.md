@@ -23,6 +23,7 @@ Each milestone is a minor version (see [VERSIONING.md](VERSIONING.md)). What cha
 | 0.17.0 | 2026-12-23 | Portal & Map Studio redesign | [design system](design-system.md), [branding](modules/branding.md), [assets & Catalogue](modules/assets-catalogue.md), [Map Studio](modules/map-studio.md) | #65, #66 |
 | 0.18.0 | 2026-12-28 | App Builder redesign & live datasets | [App Builder](modules/app-builder.md), [data sources](modules/data-sources.md), [development](DEVELOPMENT.md) | #68, #69, #70, #71, #72, #73, #74 |
 | 0.19.0 | 2026-12-29 | Form Builder & Field collections | [forms](modules/forms.md), [sync & Field](modules/sync-field.md) | #76, #77, #78, #79, #80 |
+| 0.20.0 | 2026-12-29 | Spatial analysis | [spatial analysis](modules/analysis.md) | #82, #83, #84 |
 
 ## Before 0.1.0
 
@@ -163,6 +164,14 @@ GeoHub started as `geohub-cms`: separate backend and frontend repositories, from
 - **GeoHub Field** fills in these forms, also offline, on a map or in a collection without a map.
 - **New look for GeoHub Field**, with a search for features and a message that says what came of a save.
 - **Database**: migration 0017 adds the tables of forms and turns assets of type `form` into datasets, with their data. It is not undone by going back to 0.18.0.
+
+## 0.20.0 — Spatial analysis
+
+- Six tools that make a new dataset from existing ones, in PostGIS: buffer, summary per area, clip, intersect, dissolve, and attributes joined by location.
+- They read only the rows and fields the person may see. The result is private, and its page says how it was made.
+- A page in the Catalogue and a dialog in Map Studio, with one form.
+- A [checklist of features](FEATURES.md) that shows what is there and what is not yet.
+- **Database**: migration 0018 adds the table `analyses` and changes no data. An API of 0.19.0 does not start on it, so going back needs the database backup.
 
 ## Next
 
