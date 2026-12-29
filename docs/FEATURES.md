@@ -15,9 +15,9 @@ What GeoHub can do, and what a comparable web GIS (ArcGIS Online) has that GeoHu
 | Map Studio | 7 | 13 | 54% |
 | App Builder | 7 | 13 | 54% |
 | GeoHub Field and forms | 9 | 17 | 53% |
-| Analysis and location services | 3 | 8 | 38% |
+| Analysis and location services | 5 | 8 | 63% |
 | Operation | 5 | 8 | 63% |
-| **Total** | 64 | 108 | 59% |
+| **Total** | 66 | 108 | 61% |
 
 <!-- progress:end -->
 
@@ -159,8 +159,8 @@ Details: [spatial analysis](modules/analysis.md)
 - [x] Length, area and distance in Map Studio
 - [x] Buffer, in metres, with overlapping areas merged on request
 - [x] Counts, lengths, areas and field statistics per area
-- [ ] Overlay: intersect, clip and dissolve
-- [ ] Spatial join
+- [x] Overlay: clip, intersect and dissolve
+- [x] Attributes joined by location, from what a feature meets or the nearest
 - [ ] Density and hot spots
 - [ ] Address search (geocoding)
 - [ ] Routes and travel time

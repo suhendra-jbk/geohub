@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { familyOf, metres, numberFields } from './analysis'
+import { familyOf, fieldChoices, metres, toSettings, type AnalysisChoice } from './analysis'
 
 describe('metres', () => {
   it('reads a distance with a point or a comma', () => {
@@ -25,10 +25,44 @@ describe('datasets', () => {
       { name: 'daya', alias: 'Daya (W)', dataType: 'decimal' },
       { name: 'unit', alias: ' ', dataType: 'integer' }
     ]
-    expect(numberFields({ config: { schema } })).toEqual([
+    expect(fieldChoices({ config: { schema } })).toHaveLength(3)
+    expect(fieldChoices({ config: { schema } }, true)).toEqual([
       { name: 'daya', label: 'Daya (W)' },
       { name: 'unit', label: 'unit' }
     ])
-    expect(numberFields(undefined)).toEqual([])
+    expect(fieldChoices(undefined)).toEqual([])
+  })
+})
+
+describe('toSettings', () => {
+  const choice: AnalysisChoice = {
+    tool: 'buffer',
+    main: 'm',
+    other: 'o',
+    distanceM: 50,
+    merge: true,
+    field: '',
+    stats: [{ field: 'daya', op: 'sum' }]
+  }
+  const of = (part: Partial<AnalysisChoice>) => toSettings({ ...choice, ...part })
+  it('sends only what the tool uses', () => {
+    expect(of({})).toEqual({ tool: 'buffer', input: 'm', distance_m: 50, dissolve: true })
+    expect(of({ tool: 'clip' })).toEqual({ tool: 'clip', input: 'm', areas: 'o' })
+    expect(of({ tool: 'summarize' })).toEqual({
+      tool: 'summarize',
+      features: 'm',
+      areas: 'o',
+      stats: choice.stats
+    })
+  })
+  it('leaves out a field or distance that was not chosen', () => {
+    expect(of({ tool: 'dissolve' })).toMatchObject({ input: 'm', field: null })
+    expect(of({ tool: 'dissolve', field: 'blok' })).toMatchObject({ field: 'blok' })
+    expect(of({ tool: 'join', distanceM: null })).toEqual({
+      tool: 'join',
+      input: 'm',
+      source: 'o',
+      distance_m: null
+    })
   })
 })

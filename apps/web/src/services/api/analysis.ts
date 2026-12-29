@@ -14,6 +14,11 @@ export interface Stat {
 export type AnalysisTool =
   | { tool: 'buffer'; input: string; distance_m: number; dissolve?: boolean }
   | { tool: 'summarize'; areas: string; features: string; stats?: Stat[] }
+  | { tool: 'clip'; input: string; areas: string }
+  | { tool: 'intersect'; input: string; areas: string }
+  | { tool: 'dissolve'; input: string; field?: string | null; stats?: Stat[] }
+  | { tool: 'join'; input: string; source: string; distance_m?: number | null }
+export type ToolId = AnalysisTool['tool']
 
 export interface Analysis {
   id: string
@@ -47,17 +52,20 @@ export function familyOf(a: Pick<PortalAsset, 'config'>): Family | null {
   return t.includes('point') ? 'point' : null
 }
 
-export interface NumberField {
+export interface FieldChoice {
   name: string
   label: string
 }
 
-/** The fields statistics can be made of. */
-export function numberFields(a: Pick<PortalAsset, 'config'> | undefined): NumberField[] {
+/** The fields of a dataset, to choose from. */
+export function fieldChoices(
+  a: Pick<PortalAsset, 'config'> | undefined,
+  numbersOnly = false
+): FieldChoice[] {
   const schema = a?.config?.schema
   if (!Array.isArray(schema)) return []
   return (schema as { name: string; alias?: string; dataType?: string }[])
-    .filter((f) => ['integer', 'decimal'].includes(f.dataType ?? ''))
+    .filter((f) => !numbersOnly || ['integer', 'decimal'].includes(f.dataType ?? ''))
     .map((f) => ({ name: f.name, label: f.alias?.trim() || f.name }))
 }
 
@@ -66,6 +74,35 @@ export function metres(text: string, unit: 'm' | 'km'): number | null {
   const t = text.trim().replace(',', '.')
   const n = t ? Number(t) * (unit === 'km' ? 1000 : 1) : NaN
   return n > 0 && n <= MAX_DISTANCE_M ? n : null
+}
+
+/** What the form holds: the main dataset, the second one, and the settings of all tools. */
+export interface AnalysisChoice {
+  tool: ToolId
+  main: string
+  other: string
+  distanceM: number | null
+  merge: boolean
+  field: string
+  stats: Stat[]
+}
+
+/** The request for a choice: only what its tool uses. */
+export function toSettings(c: AnalysisChoice): AnalysisTool {
+  const { tool, main, other, stats } = c
+  switch (tool) {
+    case 'buffer':
+      return { tool, input: main, distance_m: c.distanceM ?? 0, dissolve: c.merge }
+    case 'summarize':
+      return { tool, features: main, areas: other, stats }
+    case 'clip':
+    case 'intersect':
+      return { tool, input: main, areas: other }
+    case 'dissolve':
+      return { tool, input: main, field: c.field || null, stats }
+    case 'join':
+      return { tool, input: main, source: other, distance_m: c.distanceM }
+  }
 }
 
 /** Every dataset with geometry the user can open, by title. */

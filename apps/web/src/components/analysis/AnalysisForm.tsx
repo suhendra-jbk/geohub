@@ -8,11 +8,13 @@ import {
   familyOf,
   getAnalysis,
   metres,
-  numberFields,
+  fieldChoices,
   startAnalysis,
+  toSettings,
   type AnalysisTool,
   type Stat,
-  type StatOp
+  type StatOp,
+  type ToolId
 } from '../../services/api/analysis'
 import type { PortalAsset } from '../../types/portal'
 import { tx } from '../../i18n'
@@ -31,8 +33,76 @@ const statLabel = (op: StatOp) =>
   })[op]
 const OPS: StatOp[] = ['sum', 'avg', 'min', 'max']
 
+interface ToolText {
+  name: string
+  hint: string
+  /** What the main dataset is called here. */
+  main: string
+  /** What the second dataset is called; none for tools with one. */
+  other?: string
+  /** The second dataset has to hold polygons. */
+  polygons?: boolean
+  stats?: boolean
+}
+
+const TOOLS: ToolId[] = ['buffer', 'summarize', 'clip', 'intersect', 'dissolve', 'join']
+const toolText = (id: ToolId): ToolText =>
+  ({
+    buffer: {
+      name: 'Buffer',
+      hint: tx('Area dalam jarak tertentu dari setiap fitur', 'The area around each feature'),
+      main: 'Dataset'
+    },
+    summarize: {
+      name: tx('Ringkasan per area', 'Summary per area'),
+      hint: tx(
+        'Jumlah, panjang atau luas, dan total di dalam setiap poligon',
+        'Count, length or area, and totals inside each polygon'
+      ),
+      main: tx('Yang diringkas', 'What to summarize'),
+      other: tx('Area (poligon)', 'Areas (polygons)'),
+      polygons: true,
+      stats: true
+    },
+    clip: {
+      name: 'Clip',
+      hint: tx('Potong fitur menurut batas area', 'Cut features at the edge of areas'),
+      main: tx('Yang dipotong', 'What to cut'),
+      other: tx('Area pemotong (poligon)', 'Areas to cut with (polygons)'),
+      polygons: true
+    },
+    intersect: {
+      name: 'Intersect',
+      hint: tx(
+        'Potongan fitur di setiap area, dengan atribut keduanya',
+        'A piece per area, with the attributes of both'
+      ),
+      main: 'Dataset',
+      other: tx('Area (poligon)', 'Areas (polygons)'),
+      polygons: true
+    },
+    dissolve: {
+      name: 'Dissolve',
+      hint: tx(
+        'Gabungkan fitur yang nilai kolomnya sama',
+        'Merge features with the same value in a field'
+      ),
+      main: 'Dataset',
+      stats: true
+    },
+    join: {
+      name: tx('Gabung atribut', 'Join attributes'),
+      hint: tx(
+        'Ambil atribut dari fitur di lokasi yang sama atau terdekat',
+        'Take attributes from the feature at the same place or nearest'
+      ),
+      main: tx('Dataset yang dilengkapi', 'Dataset to complete'),
+      other: tx('Sumber atribut', 'Where the attributes come from')
+    }
+  })[id]
+
 /**
- * Buffer and summary per area. The job runs on the server and makes a new dataset, so the page or
+ * The spatial analysis tools. The job runs on the server and makes a new dataset, so the page or
  * dialog around this form can be left while it runs.
  */
 export function AnalysisForm({
@@ -47,13 +117,16 @@ export function AnalysisForm({
 }) {
   const [datasets, setDatasets] = useState<PortalAsset[] | null>(null)
   const [folders, setFolders] = useState<ContentFolder[]>([])
-  const [tool, setTool] = useState<AnalysisTool['tool']>('buffer')
-  const [input, setInput] = useState('')
+  const [tool, setTool] = useState<ToolId>('buffer')
+  const [main, setMain] = useState('')
+  const [other, setOther] = useState('')
+  /** Join: the nearest within a distance instead of what it meets. */
+  const [nearest, setNearest] = useState(false)
+  const [field, setField] = useState('')
   const [distance, setDistance] = useState('100')
   const [unit, setUnit] = useState<'m' | 'km'>('m')
   const [dissolve, setDissolve] = useState(false)
-  const [areas, setAreas] = useState('')
-  const [features, setFeatures] = useState('')
+
   const [stats, setStats] = useState<Stat[]>([])
   /** Null until the user types one: then the title follows the settings. */
   const [ownTitle, setOwnTitle] = useState<string | null>(null)
@@ -82,29 +155,35 @@ export function AnalysisForm({
   // A dataset that does not say what it holds is offered too; the server looks at its features.
   const polygons = useMemo(() => all.filter((d) => [null, 'polygon'].includes(familyOf(d))), [all])
   const titleOf = (id: string) => all.find((d) => d.id === id)?.title ?? ''
-  const numbers = numberFields(all.find((d) => d.id === features))
+  const text = toolText(tool)
+  const chosen = all.find((d) => d.id === main)
+  const numbers = fieldChoices(chosen, true)
+  const fields = fieldChoices(chosen)
+  const wantsDistance = tool === 'buffer' || (tool === 'join' && nearest)
   const distanceM = metres(distance, unit)
 
-  const suggested =
-    tool === 'buffer'
-      ? input && distanceM
-        ? `Buffer ${distance.trim()} ${unit}: ${titleOf(input)}`
-        : ''
-      : areas && features
-        ? tx('{a} per {b}', '{a} by {b}', { a: titleOf(features), b: titleOf(areas) })
-        : ''
-  const title = (ownTitle ?? suggested).slice(0, 200)
+  const suggest = (): string => {
+    if (!main || (text.other && !other)) return ''
+    const [a, b] = [titleOf(main), titleOf(other)]
+    if (tool === 'buffer') return distanceM ? `Buffer ${distance.trim()} ${unit}: ${a}` : ''
+    if (tool === 'summarize') return tx('{a} per {b}', '{a} by {b}', { a, b })
+    if (tool === 'join') return tx('{a} dengan atribut {b}', '{a} with {b}', { a, b })
+    if (tool !== 'dissolve') return `${text.name}: ${a}, ${b}`
+    const by = fields.find((f) => f.name === field)?.label
+    return by ? tx('{a} per {b}', '{a} by {b}', { a, b: by }) : `Dissolve: ${a}`
+  }
+  const title = (ownTitle ?? suggest()).slice(0, 200)
 
   const missing: string[] = []
-  if (tool === 'buffer') {
-    if (!input) missing.push(tx('dataset', 'dataset'))
-    if (!distanceM) missing.push(tx('jarak (paling jauh 100 km)', 'distance (at most 100 km)'))
-  } else {
-    if (!areas) missing.push(tx('dataset area', 'area dataset'))
-    if (!features) missing.push(tx('dataset yang diringkas', 'dataset to summarize'))
-    if (stats.some((s, i) => stats.findIndex((o) => o.field === s.field && o.op === s.op) !== i))
-      missing.push(tx('statistik yang berbeda-beda', 'statistics that differ'))
-  }
+  if (!main) missing.push(text.main.toLowerCase())
+  if (text.other && !other) missing.push(text.other.toLowerCase())
+  if (wantsDistance && !distanceM)
+    missing.push(tx('jarak (paling jauh 100 km)', 'distance (at most 100 km)'))
+  if (
+    text.stats &&
+    stats.some((s, i) => stats.findIndex((o) => o.field === s.field && o.op === s.op) !== i)
+  )
+    missing.push(tx('statistik yang berbeda-beda', 'statistics that differ'))
   if (!title.trim()) missing.push(tx('judul', 'title'))
 
   const submit = async (e: FormEvent) => {
@@ -113,10 +192,15 @@ export function AnalysisForm({
     setBusy(true)
     setError(null)
     try {
-      const settings: AnalysisTool =
-        tool === 'buffer'
-          ? { tool, input, distance_m: distanceM!, dissolve }
-          : { tool, areas, features, stats }
+      const settings: AnalysisTool = toSettings({
+        tool,
+        main,
+        other,
+        distanceM: wantsDistance ? distanceM : null,
+        merge: dissolve,
+        field,
+        stats
+      })
       const { id } = await startAnalysis({
         ...settings,
         title: title.trim(),
@@ -221,150 +305,170 @@ export function AnalysisForm({
   return (
     <form className="ds-form" onSubmit={(e) => void submit(e)} noValidate>
       <fieldset className="ds-form" disabled={busy}>
-        <fieldset className="ds-form">
+        <fieldset>
           <legend>{tx('Alat', 'Tool')}</legend>
-          {(
-            [
-              [
-                'buffer',
-                'Buffer',
-                tx('Area dalam jarak tertentu dari setiap fitur', 'The area around each feature')
-              ],
-              [
-                'summarize',
-                tx('Ringkasan per area', 'Summary per area'),
-                tx(
-                  'Jumlah, panjang atau luas, dan total di dalam setiap poligon',
-                  'Count, length or area, and totals inside each polygon'
-                )
-              ]
-            ] as const
-          ).map(([id, name, hint]) => (
-            <label key={id} className="ds-radio">
-              <input
-                type="radio"
-                name="analysis-tool"
-                checked={tool === id}
-                onChange={() => setTool(id)}
-              />
-              <span>
-                <strong>{name}</strong>
-                <br />
-                <span className="gh-muted small">{hint}</span>
-              </span>
-            </label>
-          ))}
+          <div className="ds-options">
+            {TOOLS.map((id) => (
+              <label key={id} className="ds-radio">
+                <input
+                  type="radio"
+                  name="analysis-tool"
+                  checked={tool === id}
+                  onChange={() => setTool(id)}
+                />
+                <span>
+                  <strong>{toolText(id).name}</strong>
+                  <br />
+                  <span className="gh-muted small">{toolText(id).hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
         </fieldset>
 
-        {tool === 'buffer' ? (
-          <>
-            {pick(tx('Dataset', 'Dataset'), input, setInput, all)}
-            <div className="ds-row">
-              <label>
-                <span>{tx('Jarak', 'Distance')} *</span>
-                <input
-                  inputMode="decimal"
-                  value={distance}
-                  onChange={(e) => setDistance(e.target.value)}
-                />
-              </label>
-              <label>
-                <span>{tx('Satuan', 'Unit')}</span>
-                <select value={unit} onChange={(e) => setUnit(e.target.value as 'm' | 'km')}>
-                  <option value="m">{tx('Meter', 'Metres')}</option>
-                  <option value="km">{tx('Kilometer', 'Kilometres')}</option>
-                </select>
-              </label>
-            </div>
-            <label className="ds-check">
-              <span>
-                {tx('Gabungkan area yang bertumpukan', 'Merge areas that overlap')}
-                <br />
-                <span className="gh-muted small">
-                  {tx(
-                    'Atribut sumber diganti dengan jumlah fitur di tiap area.',
-                    'The number of features in each area replaces the attributes.'
-                  )}
-                </span>
-              </span>
+        {pick(text.main, main, (v) => (setMain(v), setStats([]), setField('')), all)}
+        {text.other && pick(text.other, other, setOther, text.polygons ? polygons : all)}
+
+        {tool === 'join' && (
+          <label>
+            <span>{tx('Cocokkan dengan', 'Match with')}</span>
+            <select
+              value={nearest ? 'nearest' : 'meets'}
+              onChange={(e) => setNearest(e.target.value === 'nearest')}
+            >
+              <option value="meets">{tx('Fitur yang berpotongan', 'The feature it meets')}</option>
+              <option value="nearest">
+                {tx('Fitur terdekat dalam jarak tertentu', 'The nearest within a distance')}
+              </option>
+            </select>
+          </label>
+        )}
+        {wantsDistance && (
+          <div className="ds-row">
+            <label>
+              <span>{tx('Jarak', 'Distance')} *</span>
               <input
-                type="checkbox"
-                checked={dissolve}
-                onChange={(e) => setDissolve(e.target.checked)}
+                inputMode="decimal"
+                value={distance}
+                onChange={(e) => setDistance(e.target.value)}
               />
             </label>
-          </>
-        ) : (
-          <>
-            {pick(tx('Area (poligon)', 'Areas (polygons)'), areas, setAreas, polygons)}
-            {pick(
-              tx('Yang diringkas', 'What to summarize'),
-              features,
-              (v) => (setFeatures(v), setStats([])),
-              all
-            )}
-            {numbers.length > 0 && (
-              <fieldset className="ds-form">
-                <legend>{tx('Statistik kolom (opsional)', 'Field statistics (optional)')}</legend>
-                {stats.map((s, i) => {
-                  const change = (part: Partial<Stat>) =>
-                    setStats(stats.map((o, k) => (k === i ? { ...o, ...part } : o)))
-                  return (
-                    <div className="an-stat" key={i}>
-                      <select
-                        aria-label={tx('Statistik', 'Statistic')}
-                        value={s.op}
-                        onChange={(e) => change({ op: e.target.value as StatOp })}
-                      >
-                        {OPS.map((op) => (
-                          <option key={op} value={op}>
-                            {statLabel(op)}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label={tx('Kolom', 'Field')}
-                        value={s.field}
-                        onChange={(e) => change({ field: e.target.value })}
-                      >
-                        {numbers.map((f) => (
-                          <option key={f.name} value={f.name}>
-                            {f.label}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        className="ui-icon-btn"
-                        title={tx('Hapus statistik', 'Remove the statistic')}
-                        aria-label={tx('Hapus statistik', 'Remove the statistic')}
-                        onClick={() => setStats(stats.filter((_, k) => k !== i))}
-                      >
-                        <Trash2 size={15} strokeWidth={1.75} />
-                      </button>
-                    </div>
-                  )
-                })}
-                {stats.length < MAX_STATS && (
+            <label>
+              <span>{tx('Satuan', 'Unit')}</span>
+              <select value={unit} onChange={(e) => setUnit(e.target.value as 'm' | 'km')}>
+                <option value="m">{tx('Meter', 'Metres')}</option>
+                <option value="km">{tx('Kilometer', 'Kilometres')}</option>
+              </select>
+            </label>
+          </div>
+        )}
+        {tool === 'buffer' && (
+          <label className="ds-check">
+            <span>
+              {tx('Gabungkan area yang bertumpukan', 'Merge areas that overlap')}
+              <br />
+              <span className="gh-muted small">
+                {tx(
+                  'Atribut sumber diganti dengan jumlah fitur di tiap area.',
+                  'The number of features in each area replaces the attributes.'
+                )}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={dissolve}
+              onChange={(e) => setDissolve(e.target.checked)}
+            />
+          </label>
+        )}
+        {tool === 'dissolve' && fields.length > 0 && (
+          <label>
+            <span>{tx('Berdasarkan kolom', 'By field')}</span>
+            <select value={field} onChange={(e) => setField(e.target.value)}>
+              <option value="">{tx('Semua menjadi satu fitur', 'All into one feature')}</option>
+              {fields.map((f) => (
+                <option key={f.name} value={f.name}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {text.stats && numbers.length > 0 && (
+          <fieldset className="ds-form">
+            <legend>{tx('Statistik kolom (opsional)', 'Field statistics (optional)')}</legend>
+            {stats.map((s, i) => {
+              const change = (part: Partial<Stat>) =>
+                setStats(stats.map((o, k) => (k === i ? { ...o, ...part } : o)))
+              return (
+                <div className="an-stat" key={i}>
+                  <select
+                    aria-label={tx('Statistik', 'Statistic')}
+                    value={s.op}
+                    onChange={(e) => change({ op: e.target.value as StatOp })}
+                  >
+                    {OPS.map((op) => (
+                      <option key={op} value={op}>
+                        {statLabel(op)}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={tx('Kolom', 'Field')}
+                    value={s.field}
+                    onChange={(e) => change({ field: e.target.value })}
+                  >
+                    {numbers.map((f) => (
+                      <option key={f.name} value={f.name}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
-                    className="gh-btn ghost small"
-                    style={{ justifySelf: 'start' }}
-                    onClick={() => setStats([...stats, { field: numbers[0].name, op: 'sum' }])}
+                    className="ui-icon-btn"
+                    title={tx('Hapus statistik', 'Remove the statistic')}
+                    aria-label={tx('Hapus statistik', 'Remove the statistic')}
+                    onClick={() => setStats(stats.filter((_, k) => k !== i))}
                   >
-                    <Plus size={14} strokeWidth={1.75} />{' '}
-                    {tx('Tambah statistik', 'Add a statistic')}
+                    <Trash2 size={15} strokeWidth={1.75} />
                   </button>
-                )}
-              </fieldset>
+                </div>
+              )
+            })}
+            {stats.length < MAX_STATS && (
+              <button
+                type="button"
+                className="gh-btn ghost small"
+                style={{ justifySelf: 'start' }}
+                onClick={() => setStats([...stats, { field: numbers[0].name, op: 'sum' }])}
+              >
+                <Plus size={14} strokeWidth={1.75} /> {tx('Tambah statistik', 'Add a statistic')}
+              </button>
             )}
-            <p className="gh-muted small">
-              {tx(
-                'Fitur yang melewati beberapa area dihitung di setiap area itu; panjang dan luasnya hanya bagian yang ada di dalam.',
-                'A feature that crosses several areas counts in each of them; of its length and area only the part inside.'
-              )}
-            </p>
-          </>
+          </fieldset>
+        )}
+        {tool === 'summarize' && (
+          <p className="gh-muted small">
+            {tx(
+              'Fitur yang melewati beberapa area dihitung di setiap area itu; panjang dan luasnya hanya bagian yang ada di dalam.',
+              'A feature that crosses several areas counts in each of them; of its length and area only the part inside.'
+            )}
+          </p>
+        )}
+        {tool === 'join' && (
+          <p className="gh-muted small">
+            {nearest
+              ? tx(
+                  'Fitur tanpa pasangan tetap ada, tanpa atribut tambahan. Jaraknya ikut dicatat.',
+                  'Features without a match stay, without extra attributes. The distance is recorded.'
+                )
+              : tx(
+                  'Kalau ada beberapa yang cocok, dipakai yang bagiannya paling besar. Fitur tanpa pasangan tetap ada.',
+                  'Of several matches the one with the largest part counts. Features without a match stay.'
+                )}
+          </p>
         )}
 
         <label>

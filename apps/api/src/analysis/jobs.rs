@@ -113,7 +113,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Option<(Uuid, u64)>> {
     .bind(job.folder)
     .fetch_one(&mut *tx)
     .await?;
-    let (out, count) = super::run(state, &mut tx, &job.actor, &job.tool, &inputs, dataset).await?;
+    let (out, count) = super::tools::run(state, &mut tx, &job.actor, &job.tool, &inputs, dataset).await?;
     if count == 0 {
         return Err(AppError::bad("analisis tidak menghasilkan fitur"));
     }

@@ -466,8 +466,8 @@ export function CataloguePage() {
                     <button
                       onClick={() => go('/catalogue/asset/analysis')}
                       title={tx(
-                        'Buffer atau ringkasan per area dari dataset yang ada',
-                        'A buffer or a summary per area of existing datasets'
+                        'Buffer, ringkasan per area, clip, intersect, dissolve atau gabung atribut',
+                        'Buffer, summary per area, clip, intersect, dissolve or join attributes'
                       )}
                     >
                       <Blend size={16} strokeWidth={1.75} style={{ color: typeColor('dataset') }} />{' '}

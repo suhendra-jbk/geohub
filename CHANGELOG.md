@@ -5,7 +5,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
-- Spatial analysis: a buffer in metres, or a summary per area (number of features, length, area, and statistics of number fields). The result is a new private dataset. Start it from *Create → From an analysis* in the Catalogue or from the map tools of Map Studio.
+- Spatial analysis: buffer in metres, summary per area (number of features, length, area, and statistics of number fields), clip, intersect, dissolve by a field, and attributes joined by location. The result is a new private dataset. Start it from *Create → From an analysis* in the Catalogue or from the map tools of Map Studio.
 - API: `POST /api/analyses` and `GET /api/analyses/{id}`.
 
 ## [0.19.0] - 2026-12-29
