@@ -1,8 +1,8 @@
 # GeoHub
 
-A lightweight, fast web GIS platform — inspired by ArcGIS Online, with a
-fine-grained security model, object storage, and an offline-capable PWA field
-app.
+A self-hosted, open-source web GIS platform, inspired by ArcGIS Online: manage
+and share spatial data, make maps, build apps and forms, and collect data in the
+field, also offline.
 
 | Component | Technology |
 |---|---|
@@ -12,7 +12,7 @@ app.
 | Database | PostgreSQL + PostGIS |
 | Object storage | S3-compatible (default: RustFS) |
 
-Only **4 containers** (db, storage, api, web). Vector tiles are built directly by
+It runs on your own server with Docker Compose. Vector tiles are built directly by
 PostGIS through the API, so no separate tile server is needed.
 
 ## Features
@@ -20,10 +20,13 @@ PostGIS through the API, so no separate tile server is needed.
 - **Access control**: roles, sharing with expiry, deny-by-default row and column policies, API keys, audit log
 - **Catalogue and datasets**: one model for all content, hosted vector data, tiles, files
 - **Map Studio**: layer styling, pop-ups, labels, expressions, editing, hosted rasters
-- **GeoHub Field**: offline PWA on maps deployed from Map Studio, with GPS capture, forms, photos and conflict detection
+- **Form Builder**: forms over a dataset, with conditions, required questions, photos and signatures
+- **GeoHub Field**: offline PWA to collect data on a map or with forms alone, with GPS capture, photos and conflict detection
 - **App Builder**: no-code apps and dashboards
 - **Data in and out**: file import and export, scheduled imports from databases and services, OGC and QGIS
 - **Sign-in and branding**: single sign-on, two-step verification, themes
+
+What is there and what is not yet: [feature checklist](docs/FEATURES.md).
 
 Details for each module are in the [documentation index](docs/README.md).
 Terms used in GeoHub and their ArcGIS Online equivalents are in
@@ -51,6 +54,6 @@ repository layout see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Documentation
 
-[Index](docs/README.md) · [Architecture](docs/ARCHITECTURE.md) ·
+[Index](docs/README.md) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) ·
 [Development](docs/DEVELOPMENT.md) · [Nomenclature](docs/NOMENCLATURE.md) ·
 [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Versioning](docs/VERSIONING.md)
