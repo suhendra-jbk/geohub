@@ -6,6 +6,7 @@
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Local development, testing, public URL, repository layout |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Environments, released images, install, update, rollback, backups |
 | [NOMENCLATURE.md](NOMENCLATURE.md) | GeoHub terms and their ArcGIS Online equivalents |
+| [FEATURES.md](FEATURES.md) | Checklist of what is there and what is not yet |
 | [MILESTONES.md](MILESTONES.md) | What each version delivered, and what is next |
 | [VERSIONING.md](VERSIONING.md) | Version numbering and how to publish a version |
 | [MIGRATION.md](MIGRATION.md) | Moving from `geohub-cms`; cutting a layer over from ArcGIS |
