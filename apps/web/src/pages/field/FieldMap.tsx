@@ -3,28 +3,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowLeft, RefreshCw, Search } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import type { StyleSpecification } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
 import { maplibregl, transformRequest } from '../../lib/maplibre'
 import { queryableLayerIds, resetLayerOrder, styleReady, syncLayersToMap } from '../../lib/mapSync'
 import { emptyGeometry, ownTargets, type Handle } from '../../lib/geometryEdit'
 import { Snapper } from '../../lib/snapping'
 import { getGeoJsonBounds } from '../../services/gisUtils'
 import { buildRenderData, layerPopup } from '../../lib/layerView'
-import { BASEMAPS } from '../../services/basemaps'
 import type { CachedFeature, DatasetMeta, DeploymentMeta } from '../../field/db'
 import { BASEMAP_SCHEME, readBasemap, type BasemapAreas } from '../../field/basemap'
 import { basemapOf } from '../../field/deployments'
 import { dropForm, savedForms, type Draft, type SavedForm } from '../../field/forms'
 import { syncAll } from '../../field/sync'
-import { outcomeOf } from '../../field/unsent'
 import type { LayerItem } from '../../types/map'
 import { alertDialog, confirmDialog } from '../../components/dialogs'
 import { tx } from '../../i18n'
+import { announceSaved } from './announce'
 import { BasemapSheet } from './BasemapSheet'
 import { FeatureForm, draftOf } from './FeatureForm'
 import { FeatureSheet, PickSheet, type Hit } from './FeatureSheet'
+import { GeometryBar } from './GeometryBar'
 import { LayersSheet } from './LayersSheet'
 import { MapControls } from './MapControls'
+import { EMPTY, OVERLAYS, PLAIN } from './overlays'
 import { SearchSheet } from './SearchSheet'
 import { FieldSheet } from './FieldSheet'
 import { LayerSymbol } from '../../components/LayerLegend'
@@ -35,75 +36,6 @@ import { useReshape } from './useReshape'
 import { FormPlace } from './useSavedForm'
 
 maplibregl.addProtocol(BASEMAP_SCHEME, readBasemap)
-
-const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
-const UNSENT = '#f59e0b'
-const PLAIN = BASEMAPS.find((b) => b.id === 'offline-grid')!.styleSpec as StyleSpecification
-
-/** Layers of Field itself, bottom to top; always above the map's layers. */
-const OVERLAYS: maplibregl.LayerSpecification[] = [
-  {
-    id: 'field-unsent-line',
-    type: 'line',
-    source: 'field-unsent',
-    filter: ['!=', ['geometry-type'], 'Point'],
-    paint: { 'line-color': UNSENT, 'line-width': 3, 'line-dasharray': [2, 1] }
-  },
-  {
-    id: 'field-unsent-pt',
-    type: 'circle',
-    source: 'field-unsent',
-    filter: ['==', ['geometry-type'], 'Point'],
-    paint: {
-      'circle-radius': 13,
-      'circle-opacity': 0,
-      'circle-stroke-color': UNSENT,
-      'circle-stroke-width': 3
-    }
-  },
-  {
-    id: 'field-draft-fill',
-    type: 'fill',
-    source: 'field-draft',
-    filter: ['==', ['geometry-type'], 'Polygon'],
-    paint: { 'fill-color': UNSENT, 'fill-opacity': 0.18 }
-  },
-  {
-    id: 'field-draft-line',
-    type: 'line',
-    source: 'field-draft',
-    paint: { 'line-color': UNSENT, 'line-width': 3, 'line-dasharray': [2, 1] }
-  },
-  {
-    id: 'field-draft-pt',
-    type: 'circle',
-    source: 'field-draft',
-    filter: ['==', ['geometry-type'], 'Point'],
-    paint: {
-      'circle-radius': ['match', ['get', 'role'], 'picked', 10, 'point', 8, 'mid', 5, 5],
-      'circle-color': ['match', ['get', 'role'], 'picked', '#2563eb', 'mid', '#fff', UNSENT],
-      'circle-stroke-color': ['match', ['get', 'role'], 'mid', UNSENT, '#fff'],
-      'circle-stroke-width': 2
-    }
-  },
-  {
-    id: 'field-gps-acc',
-    type: 'circle',
-    source: 'field-gps',
-    paint: { 'circle-radius': ['get', 'px'], 'circle-color': '#3b82f6', 'circle-opacity': 0.12 }
-  },
-  {
-    id: 'field-gps-dot',
-    type: 'circle',
-    source: 'field-gps',
-    paint: {
-      'circle-radius': 7,
-      'circle-color': '#2563eb',
-      'circle-stroke-color': '#fff',
-      'circle-stroke-width': 2
-    }
-  }
-]
 
 type Sheet =
   | { kind: 'layers' }
@@ -633,21 +565,7 @@ export function FieldMap({
           { t: layer.name }
         )
       )
-    else {
-      onMessage(tx('Tersimpan di perangkat.', 'Saved on this device.'), true)
-      void justSaved.sync
-        .then(() => outcomeOf(justSaved.id))
-        .then((o) => {
-          if (o === 'sent') onMessage(tx('Tersimpan dan terkirim.', 'Saved and sent.'), true)
-          if (o === 'issue')
-            onMessage(
-              tx(
-                'Tersimpan, tetapi perlu diperiksa. Lihat “Masalah sinkron”.',
-                'Saved, but it needs a look. See “Sync issues”.'
-              )
-            )
-        })
-    }
+    else announceSaved(justSaved.id, justSaved.sync, onMessage)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [justSaved])
 
@@ -908,8 +826,16 @@ export function FieldMap({
             draft={sheet.draft}
             resumed={sheet.resumed}
             shape={shape}
-            onPlace={place}
-            onStartShape={startShape}
+            location={(disabled) =>
+              sheet.dataset.canWrite && (
+                <GeometryBar
+                  shape={shape}
+                  disabled={disabled}
+                  onPlace={place}
+                  onStart={startShape}
+                />
+              )
+            }
             onCover={measure}
             onClose={closeForm}
             onSaved={(id) => void saved(sheet.layerId, id)}

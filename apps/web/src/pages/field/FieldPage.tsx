@@ -1,5 +1,5 @@
-// GeoHub Field — offline-first data collection on deployed maps (installable PWA).
-import { useCallback, useEffect, useState } from 'react'
+// GeoHub Field — offline-first data collection, on a map or with forms alone (installable PWA).
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -13,7 +13,6 @@ import {
   UploadCloud,
   X
 } from 'lucide-react'
-import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { Avatar, EnvBadge, Logo } from '../../components/ui'
 import { Loading } from '../../components/ui/Loading'
@@ -31,14 +30,17 @@ import {
   syncAll,
   type SyncState
 } from '../../field/sync'
-import { listUnsent, type UnsentItem } from '../../field/unsent'
+import { linkOf, listUnsent, type UnsentItem } from '../../field/unsent'
 import { tx, useLanguage } from '../../i18n'
-import { snappingSetting } from '../../lib/snapping'
+import { snappingSetting } from '../../lib/snappingSetting'
 import { AccountTab } from './AccountTab'
-import { FieldMap } from './FieldMap'
 import { IssuesTab } from './IssuesTab'
 import { MapsTab, fmtTime } from './MapsTab'
+import { RecordsScreen } from './RecordsScreen'
 import { UnsentTab } from './UnsentTab'
+
+// Only for collections with a map: it pulls in MapLibre.
+const FieldMap = lazy(() => import('./FieldMap').then((m) => ({ default: m.FieldMap })))
 
 const NO_AREAS: BasemapAreas = {}
 const HAND = 'geohub_field_hand'
@@ -126,8 +128,8 @@ export function FieldPage() {
         done: !missing,
         text: missing
           ? tx(
-              '“{t}” diunduh, tetapi {n} layer tidak bisa dipakai offline. Lihat daftar layer di peta.',
-              '“{t}” downloaded, but {n} layers cannot be used offline. See the layer list on the map.',
+              '“{t}” diunduh, tetapi {n} dataset tidak bisa dipakai offline. Buka koleksinya untuk melihat sebabnya.',
+              '“{t}” downloaded, but {n} datasets cannot be used offline. Open the collection to see why.',
               { t: d.title, n: missing }
             )
           : fresh
@@ -138,8 +140,8 @@ export function FieldPage() {
       setMsg({
         text: isGone(e)
           ? tx(
-              'Peta ini belum dibagikan ke Anda, atau sudah dihapus. Hubungi pengelolanya.',
-              'This map is not shared with you, or it was deleted. Contact its manager.'
+              'Koleksi ini belum dibagikan ke Anda, atau sudah dihapus. Hubungi pengelolanya.',
+              'This collection is not shared with you, or it was deleted. Contact its manager.'
             )
           : tx('Gagal mengunduh: {m}', 'Download failed: {m}', { m: (e as Error).message }),
         err: true
@@ -173,7 +175,7 @@ export function FieldPage() {
   }
 
   const active = deployments?.find((d) => d.id === activeId)
-  /** The map whose unsent changes are listed; all of them without one. */
+  /** The collection whose unsent changes are listed; all of them without one. */
   const unsentMap = showUnsent ? deployments?.find((d) => d.id === params.get('map')) : undefined
   const notices = (
     <div className="field-toasts" role="status">
@@ -206,21 +208,24 @@ export function FieldPage() {
     </div>
   )
 
-  if (activeId && active && active.status !== 'partial')
+  const usable = activeId && active && active.status !== 'partial' ? active : undefined
+  if (usable && !usable.targets)
     return (
       <div className="field-root">
-        <FieldMap
-          key={active.id}
-          deployment={active}
-          areas={areas[active.id] ?? NO_AREAS}
-          online={online}
-          sync={sync}
-          issues={issues.length}
-          hand={hand}
-          snapping={snapping}
-          onChanged={() => void reload()}
-          onMessage={(text, done) => setMsg({ text, done })}
-        />
+        <Suspense fallback={<Loading />}>
+          <FieldMap
+            key={usable.id}
+            deployment={usable}
+            areas={areas[usable.id] ?? NO_AREAS}
+            online={online}
+            sync={sync}
+            issues={issues.length}
+            hand={hand}
+            snapping={snapping}
+            onChanged={() => void reload()}
+            onMessage={(text, done) => setMsg({ text, done })}
+          />
+        </Suspense>
         {notices}
       </div>
     )
@@ -291,11 +296,7 @@ export function FieldPage() {
         ) : showUnsent ? (
           <UnsentTab
             items={unsentMap ? unsentOf(unsentMap) : unsent}
-            mapOf={(assetId) =>
-              (unsentMap ? [unsentMap] : (deployments ?? [])).find(
-                (d) => d.status !== 'partial' && assetId in d.datasets
-              )?.id
-            }
+            linkOf={(item) => linkOf(item, unsentMap ? [unsentMap] : (deployments ?? []))}
           />
         ) : showAccount ? (
           <AccountTab
@@ -312,6 +313,15 @@ export function FieldPage() {
               setSnapping(on)
             }}
           />
+        ) : usable ? (
+          <RecordsScreen
+            key={usable.id}
+            deployment={usable}
+            unsent={unsentOf(usable).length}
+            issues={issues.length}
+            onChanged={() => void reload()}
+            onMessage={(text, done) => setMsg({ text, done })}
+          />
         ) : activeId ? (
           deployments && (
             <div className="field-empty">
@@ -322,8 +332,8 @@ export function FieldPage() {
                       t: active.title
                     })
                   : tx(
-                      'Peta ini belum ada di perangkat. Unduh dulu agar bisa dipakai offline.',
-                      'This map is not on this device yet. Download it to use it offline.'
+                      'Koleksi ini belum ada di perangkat. Unduh dulu agar bisa dipakai offline.',
+                      'This collection is not on this device yet. Download it to use it offline.'
                     )}
               </span>
               <button

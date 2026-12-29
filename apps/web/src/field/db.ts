@@ -82,17 +82,20 @@ export interface DeployedForm {
   definition: Definition
 }
 
-/** A field deployment on this device, with a copy of its map. */
+/** A field deployment on this device, with a copy of its map if it has one. */
 export interface DeploymentMeta {
   id: string
   title: string
   description: string
+  /** The datasets of a deployment without a map: a list of records and their forms. */
+  targets?: string[]
+  /** Empty without a map. */
   mapId: string
   mapTitle: string
   config: SavedMapConfig
   /** Basemap style document, when the basemap is a URL: without it no map is drawn offline. */
   basemapStyle?: { id: string; style: StyleSpecification }
-  /** Hosted datasets of the map, by asset id. */
+  /** Hosted datasets of the map, or the targets, by asset id. */
   datasets: Record<string, DatasetState>
   /**
    * The forms that replace the generated ones, by dataset. Null: there is one, but the officer

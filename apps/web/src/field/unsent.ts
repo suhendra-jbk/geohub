@@ -5,9 +5,18 @@ import {
   type CachedFeature,
   type ConflictRecord,
   type DatasetMeta,
+  type DeploymentMeta,
   type PendingBlob,
   type QueuedOp
 } from './db'
+import { filledIn, shortId } from './records'
+
+/** Something on this device that can be opened. */
+interface Spot {
+  assetId: string
+  featureId: string
+  onMap: boolean
+}
 
 export interface UnsentItem {
   key: string
@@ -23,8 +32,8 @@ export interface UnsentItem {
   /** `changed`: the geometry was edited too. */
   reshaped: boolean
   filename?: string
-  /** The feature can be shown on a map. */
-  onMap: boolean
+  /** The record itself, then the parents it is reached through. Empty when it is deleted. */
+  spots: Spot[]
   /** The server refused it, or it waits for its parent. */
   issue?: ConflictRecord
   at: string
@@ -39,6 +48,16 @@ export async function outcomeOf(featureId: string): Promise<'sent' | 'waiting' |
   return queued ? 'waiting' : 'sent'
 }
 
+/** Where it can be opened: a map only shows what has a place on it. */
+export function linkOf(item: UnsentItem, deployments: DeploymentMeta[]): string | undefined {
+  for (const s of item.spots) {
+    const d = deployments.find(
+      (x) => x.status !== 'partial' && s.assetId in x.datasets && (x.targets || s.onMap)
+    )
+    if (d) return `/field/${d.id}?feature=${s.assetId}:${s.featureId}`
+  }
+}
+
 /** Everything waiting to be sent, newest first. */
 export async function listUnsent(): Promise<UnsentItem[]> {
   const metas = new Map((await db.all<DatasetMeta>('datasets')).map((m) => [m.id, m]))
@@ -48,15 +67,25 @@ export async function listUnsent(): Promise<UnsentItem[]> {
     const meta = metas.get(assetId)
     const cached = await db.get<CachedFeature>('features', featureKey(assetId, id))
     const props = cached?.feature.properties ?? was ?? {}
-    const named = meta?.schema.find(
-      (f) => !f.relation && !f.name.startsWith('_') && (props[f.name] ?? '') !== ''
-    )
+    const spots: Spot[] = []
+    const add = (dataset: string, row: CachedFeature | undefined) => {
+      if (row) spots.push({ assetId: dataset, featureId: row.id, onMap: !!row.feature.geometry })
+    }
+    add(assetId, cached)
+    if (cached)
+      for (const parent of metas.values())
+        for (const r of parent.relations ?? [])
+          if (r.childId === assetId && props[r.childKey])
+            add(
+              parent.id,
+              await db.get('features', featureKey(parent.id, String(props[r.childKey])))
+            )
     return {
       assetId,
       featureId: id,
       dataset: meta?.title ?? assetId.slice(0, 8),
-      name: named ? String(props[named.name]) : `#${id.slice(0, 8)}`,
-      onMap: !!cached?.feature.geometry
+      name: filledIn(props, meta?.schema)[0] ?? shortId(id),
+      spots
     }
   }
 

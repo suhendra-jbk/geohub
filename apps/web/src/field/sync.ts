@@ -275,6 +275,7 @@ async function dropChild(id: string) {
   const metas = await db.all<DatasetMeta>('datasets')
   const child = metas.find((m) => m.id === id)
   if (!child || metas.some((m) => m.relations?.some((r) => r.childId === id))) return
+  if ((await usedDatasets()).has(id)) return // a deployment has it on its own
   if (await hasUnsent(id)) await db.put('datasets', { ...child, released: true })
   else await removeDownload(id)
 }
@@ -295,10 +296,13 @@ export async function removeDownload(assetId: string) {
   )
   await db.del('datasets', assetId)
   touch(assetId)
-  // Child tables go too, unless another downloaded parent uses them or they hold unsynced edits.
+  // Child tables go too, unless a deployment or another downloaded parent uses them or they hold
+  // unsynced edits.
   const others = await db.all<DatasetMeta>('datasets')
+  const wanted = await usedDatasets()
   for (const r of meta?.relations ?? []) {
-    const used = others.some((o) => o.relations?.some((x) => x.childId === r.childId))
+    const used =
+      wanted.has(r.childId) || others.some((o) => o.relations?.some((x) => x.childId === r.childId))
     if (!used && !(await hasUnsent(r.childId))) await removeDownload(r.childId)
   }
 }

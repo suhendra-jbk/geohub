@@ -39,10 +39,10 @@ The server never overwrites a newer version: an op with a stale `base_version` i
 - Services, tiles and rasters are shown only when online. GeoJSON stored in the map works offline, read-only.
 - Edits are written locally first and queued. Consecutive edits to the same feature are merged.
 - `syncAll()` pushes the queue, then pulls. `syncAll(id)` (*Sync* in the menu of a map) does this for the datasets of one deployment, related tables included.
-- *Reload map* in the menu of a map reads its configuration, basemap style and every row again (`since=0`), and drops rows the server no longer returns, for example after a row policy was narrowed: a normal sync only sees changed rows. Unsent edits stay, and the old copy stays usable if the connection is lost halfway.
+- *Reload* in the menu of a collection reads its configuration, basemap style and every row again (`since=0`), and drops rows the server no longer returns, for example after a row policy was narrowed: a normal sync only sees changed rows. Unsent edits stay, and the old copy stays usable if the connection is lost halfway.
 - After a save, the officer is told what came of it (`outcomeOf` in `field/unsent.ts`): *Saved on this device* at once, then *Saved and sent*, or a pointer to *Sync issues*.
 - *Find a feature* (`SearchSheet.tsx`) searches all values of the layers on the device; a choice is found by its label. It shows the first 50.
-- *Not sent* (`/field?view=unsent`, with `&map=<id>` for one map) lists the queued edits and attachments (`field/unsent.ts`). An entry links to `/field/<id>?feature=<dataset>:<feature>`, which opens the feature on the map.
+- *Not sent* (`/field?view=unsent`, with `&map=<id>` for one map) lists the queued edits and attachments (`field/unsent.ts`). An entry links to `/field/<id>?feature=<dataset>:<feature>`, which opens the feature on the map. A record without a place opens in a collection without a map that has its dataset, or else through its parent (`linkOf`).
 - Favorites are those of the catalogue. A choice made offline is kept on the device and sent with the next sync.
 - Photos and audio are uploaded after their feature exists on the server (presigned PUT, then `complete`), under an id chosen on the device: an upload that is tried again is not added twice.
 - Conflicts keep the server copy and appear under *Masalah sinkron* (Sync issues). Nothing is dropped without the officer discarding it.
@@ -61,11 +61,19 @@ The server never overwrites a newer version: an op with a stale `base_version` i
 
 A Field collection (*Koleksi Field* in the Indonesian UI, *deployment* in the code and below) is an asset of type `field` that points to a map (`config = {version: 1, mapId}`). It has its own title, sharing, link (`/field/<id>`) and QR code, so one map can serve several teams.
 
-- Instead of a map, the config can name datasets (`targets`), and it can bind [forms](forms.md#in-a-field-deployment) to datasets. GeoHub Field uses the forms; it does not open a deployment without a map yet.
+- Instead of a map, the config can name datasets (`targets`), and it can bind [forms](forms.md#in-the-config-of-a-collection) to datasets.
 - Creating it, or pointing it to another map, needs a map the author can view. The API gives the same error for a map that does not exist and one the author cannot see.
-- **It gives no access.** Officers need the deployment, its map, the datasets in it and *view* on its forms. The *Sharing* settings of a deployment check this for each person and team, related tables included, and can add the missing shares: *view*, or *edit* for layers marked *Editable in Field*. An existing share is never lowered or shortened. The check does not test a team against data policies; it says so where a dataset has them.
+- **It gives no access.** Officers need the deployment, its map if it has one, the datasets in it and *view* on its forms. The *Sharing* settings of a deployment check this for each person and team, related tables included, and can add the missing shares: *view*, or *edit* for layers marked *Editable in Field* and for the datasets of a deployment without a map. An existing share is never lowered or shortened. The check does not test a team against data policies; it says so where a dataset has them.
 - It is never public, because Field needs a sign-in. When it is open to the organization, members can only view its layers: visibility never gives edit.
 - The deployment page shows each layer as *editable*, *read-only* or *online only* (services, tiles and rasters).
+
+### Collections without a map
+
+- *Send to GeoHub Field* on the page of a published form makes one, or adds the form to one the author can edit. A related table whose key is required brings its parent along. The page of the collection lists its datasets and can take them out.
+- Officers choose a form, fill it in, and see all records of the dataset they may read, newest first, with a search and a mark on what was not sent (`RecordsScreen.tsx`). The server does not send who made a record, so there is no *my records*.
+- A related table can be opened on its own. When its key is required, records are added from the parent.
+- MapLibre is loaded only for a location question or a collection with a map, and GPS is asked for only by its button. A new part that imports `lib/maplibre` or `lib/mapSync` must be loaded lazily from `FieldPage`.
+- There is no offline basemap: without a connection the small map can be empty, and the form advises to use GPS.
 
 ### Offline basemap
 
@@ -74,7 +82,7 @@ A Field collection (*Koleksi Field* in the Indonesian UI, *deployment* in the co
 - The size shown before is an estimate. Every area includes about 3 MB of fonts, symbols and world tiles; a dense city has several times as much per tile. A download that would pass 50 MB stops after its first 60 local tiles.
 - A stopped or interrupted download can be resumed. A new area replaces the old one once it is complete.
 - Tiles are kept in an IndexedDB database of their own, apart from the cache of viewed tiles, and are removed with their map. The style points at them through the `geohub-basemap://` protocol, which goes to the internet for tiles outside the area.
-- *Reload map* does not download the basemap again.
+- *Reload* does not download the basemap again.
 
 ### Unsaved forms
 
@@ -101,7 +109,7 @@ A Field collection (*Koleksi Field* in the Indonesian UI, *deployment* in the co
 - No automatic merge of conflicting edits; a person chooses.
 - A dataset with more than 50,000 features is not downloaded; its layer is marked *too large for offline*. A related table above that size is not shown.
 - Everyone who signs in on a device shares its data, queue and unsaved forms; edits are sent as the person signed in at that moment.
-- A deleted feature or a related record in *Not sent* does not open a map: it has no place on one.
+- A deleted feature in *Not sent* cannot be opened.
 - Without a downloaded area, the basemap works offline only where it was viewed online before. Satellite imagery cannot be downloaded.
 - Attachments sync only from Field. The QGIS plugin does not handle them.
 

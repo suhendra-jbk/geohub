@@ -1,14 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Smartphone } from 'lucide-react'
+import { can } from '../../types/portal'
+import { useAuth } from '../../auth'
 import { fetchForm, type FormInfo } from '../../services/api/forms'
 import type { PortalAsset } from '../../types/portal'
 import { getLocale, tx } from '../../i18n'
 import { errMsg } from './AssetPanels'
+import { SendToFieldDialog } from './SendToFieldDialog'
 
 /** Whether a form is published, and where its answers go. */
 export function FormPanel({ asset }: { asset: PortalAsset }) {
   const [form, setForm] = useState<FormInfo | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  const { user } = useAuth()
   useEffect(() => {
     let alive = true
     fetchForm(asset.id)
@@ -71,6 +77,23 @@ export function FormPanel({ asset }: { asset: PortalAsset }) {
           'Sharing a form does not share its dataset. Officers need edit permission on the dataset.'
         )}
       </p>
+      {p && form.dataset_state === 'ok' && form.dataset_id && can(user, 'content:create') && (
+        <button
+          className="gh-btn ghost"
+          style={{ marginTop: 'var(--space-3)' }}
+          onClick={() => setSending(true)}
+        >
+          <Smartphone size={15} strokeWidth={1.75} />{' '}
+          {tx('Kirim ke GeoHub Field', 'Send to GeoHub Field')}
+        </button>
+      )}
+      {sending && form.dataset_id && (
+        <SendToFieldDialog
+          form={asset}
+          datasetId={form.dataset_id}
+          onClose={() => setSending(false)}
+        />
+      )}
     </section>
   )
 }

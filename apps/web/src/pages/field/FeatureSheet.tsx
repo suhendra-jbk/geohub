@@ -1,7 +1,8 @@
 import { Copy, Navigation, Pencil } from 'lucide-react'
 import { LayerSymbol } from '../../components/LayerLegend'
 import { PopupBody } from '../../components/FeaturePopup'
-import type { DatasetMeta, FieldField } from '../../field/db'
+import type { DatasetMeta } from '../../field/db'
+import { withLabels } from '../../field/records'
 import { describeGeometry } from '../../lib/geometryEdit'
 import { layerFeatures, layerFields, layerPopup, renderTemplate } from '../../lib/layerView'
 import type { LayerItem } from '../../types/map'
@@ -62,15 +63,6 @@ export function PickSheet({
 }
 
 /** A feature with the pop-up content of the map, its related records, and what can be done with it. */
-/** Choices are stored as codes; people know their labels. */
-export function withLabels(values: Record<string, unknown>, schema: FieldField[] = []) {
-  const out = { ...values }
-  for (const f of schema)
-    if (f.domain?.type === 'coded' && out[f.name] != null)
-      out[f.name] = f.domain.values.find((v) => v.code === out[f.name])?.label || out[f.name]
-  return out
-}
-
 export function FeatureSheet({
   hit,
   layer,

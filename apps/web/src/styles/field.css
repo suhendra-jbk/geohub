@@ -1307,3 +1307,90 @@ div.field-layer {
     right: 392px;
   }
 }
+
+/* ---- a collection without a map: the form takes the whole screen */
+.field-fill {
+  width: 100%;
+  height: 48px;
+  margin-top: var(--space-3);
+}
+.field-which {
+  display: grid;
+  gap: var(--space-1-5);
+  margin-top: var(--space-3);
+  font-size: var(--text-md);
+  font-weight: 500;
+  color: var(--text-2);
+}
+.field-which select {
+  min-height: 46px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-lg);
+}
+.field-list > :is(.field-resume, .field-card-unsent, .field-note) {
+  max-width: none;
+  margin-top: var(--space-3);
+}
+.field-paper {
+  z-index: 7;
+  background: var(--surface);
+}
+.field-paper .field-sheet,
+.field-paper .field-sheet.fixed {
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-height: none;
+  padding-top: calc(env(safe-area-inset-top) + var(--space-2));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.field-paper .field-sheet-grip {
+  display: none;
+}
+.field-paper .field-sheet > :is(.field-sheet-head, .field-form) {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+.field-shape {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: calc(env(safe-area-inset-top) + var(--space-2));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+}
+.field-shape .field-btn {
+  height: 44px;
+}
+.field-shape-map {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.field-shape-map .field-pin {
+  top: 50%;
+  left: 50%;
+}
+.field-shape-map > .field-round {
+  position: absolute;
+  z-index: 3;
+  right: var(--space-3);
+  bottom: var(--space-10);
+}
+.field-shape-map > .field-note {
+  position: absolute;
+  z-index: 3;
+  inset: var(--space-3) var(--space-3) auto;
+}
+.field-shape > .field-geometry {
+  margin: var(--space-3);
+}

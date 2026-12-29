@@ -5,7 +5,8 @@ import { layerFeatures } from '../../lib/layerView'
 import type { LayerItem } from '../../types/map'
 import { tx } from '../../i18n'
 import type { FieldField } from '../../field/db'
-import { hitTitle, withLabels } from './FeatureSheet'
+import { withLabels } from '../../field/records'
+import { hitTitle } from './FeatureSheet'
 import { FieldSheet } from './FieldSheet'
 
 const MAX = 50

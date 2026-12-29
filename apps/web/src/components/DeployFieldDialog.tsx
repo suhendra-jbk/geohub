@@ -4,6 +4,7 @@ import { fetchFolders, type ContentFolder } from '../services/api'
 import {
   createDeployment,
   deploymentsOf,
+  editableDatasets,
   type FormBindings
 } from '../services/api/fieldDeployments'
 import { FormChoices } from './asset/FormChoices'
@@ -48,9 +49,7 @@ export function DeployFieldDialog({
     setBusy(true)
     setError(null)
     try {
-      setCreated(
-        await createDeployment(mapId, title.trim(), desc.trim(), folder || undefined, forms)
-      )
+      setCreated(await createDeployment({ mapId }, title.trim(), desc.trim(), folder, forms))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -165,7 +164,7 @@ export function DeployFieldDialog({
               </select>
             </label>
             <FormChoices
-              layers={editable}
+              datasets={editableDatasets(layers)}
               value={forms}
               disabled={busy}
               onlyWithForms

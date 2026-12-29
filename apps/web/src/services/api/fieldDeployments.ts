@@ -1,4 +1,5 @@
-// Field collections: assets of type `field` that offer one map to GeoHub Field ("deployment" in code).
+// Field collections: assets of type `field` that offer a map, or datasets
+// without a map, to GeoHub Field ("deployment" in code).
 import type { AssetShare, PortalAsset } from '../../types/portal'
 import type { LayerItem } from '../../types/map'
 import { fieldLayerMode } from '../../lib/fieldLayers'
@@ -17,6 +18,12 @@ import { listRelations } from './relations'
 import { tx } from '../../i18n'
 
 export const deploymentMapId = (a: PortalAsset): string => String(a.config?.mapId ?? '')
+/** The datasets of a collection without a map; null when it has one. */
+export const deploymentTargets = (a: PortalAsset): string[] | null =>
+  Array.isArray(a.config?.targets)
+    ? a.config.targets.map((t: { datasetId: string }) => t.datasetId)
+    : null
+const asTargets = (ids: string[]) => ids.map((datasetId) => ({ datasetId }))
 
 export const fieldUrl = (id: string): string => `${window.location.origin}/field/${id}`
 
@@ -26,7 +33,7 @@ export const formBindingsOf = (a: PortalAsset): FormBindings =>
   (a.config?.formBindings as FormBindings | undefined) ?? {}
 
 export const createDeployment = (
-  mapId: string,
+  what: { mapId: string } | { targets: string[] },
   title: string,
   description: string,
   folder?: string,
@@ -36,11 +43,11 @@ export const createDeployment = (
     title,
     description,
     type: 'field',
-    folder,
+    folder: folder || undefined,
     tags: ['field'],
     config: {
       version: 1,
-      mapId,
+      ...('mapId' in what ? what : { targets: asTargets(what.targets) }),
       ...(Object.keys(formBindings).length > 0 && { formBindings })
     }
   })
@@ -58,28 +65,84 @@ export interface CollectedDataset {
   id: string
   title: string
 }
-/** The datasets officers can add to: those of the editable layers and their related tables. */
-export async function collectedDatasets(layers: LayerItem[]): Promise<CollectedDataset[]> {
+/** The datasets behind the layers officers can edit. */
+export const editableDatasets = (layers: LayerItem[]): CollectedDataset[] =>
+  layers
+    .filter((l) => l.fieldEditable && fieldLayerMode(l) === 'dataset')
+    .map((l) => ({ id: l.assetId!, title: l.name }))
+
+/** Everything officers can add to: these datasets and their related tables. */
+export async function collectedDatasets(datasets: CollectedDataset[]): Promise<CollectedDataset[]> {
   const found = new Map<string, string>()
-  for (const l of layers) {
-    if (!l.fieldEditable || fieldLayerMode(l) !== 'dataset' || found.has(l.assetId!)) continue
-    const relations = await visible(listRelations(l.assetId!))
+  for (const d of datasets) {
+    const relations = await visible(listRelations(d.id))
     if (!relations) continue // no access: nothing to choose either
-    found.set(l.assetId!, l.name)
+    found.set(d.id, d.title)
     for (const r of relations)
       if (r.role === 'parent' && !found.has(r.other.id)) found.set(r.other.id, r.other.title)
   }
   return [...found].map(([id, title]) => ({ id, title }))
 }
 
-/** The deployments of a map that the user can see. */
-export async function deploymentsOf(mapId: string): Promise<PortalAsset[]> {
+async function deployments(keep: (a: PortalAsset) => boolean): Promise<PortalAsset[]> {
   const found: PortalAsset[] = []
   for (let offset = 0; ; offset += 200) {
     const { items, total } = await searchAssets({ type: 'field', limit: 200, offset })
-    found.push(...items.filter((a) => deploymentMapId(a) === mapId))
+    found.push(...items.filter(keep))
     if (!items.length || offset + items.length >= total) return found
   }
+}
+/** The deployments of a map that the user can see. */
+export const deploymentsOf = (mapId: string) => deployments((a) => deploymentMapId(a) === mapId)
+
+/** The collections without a map that the user can add a form to. */
+export async function editableCollections(): Promise<PortalAsset[]> {
+  // The list does not say what the user may do with an item.
+  const found = await deployments((a) => !!deploymentTargets(a))
+  const items = await Promise.all(found.map((a) => visible(fetchAsset(a.id))))
+  return items.filter(
+    (a) => a !== null && (a.permission === 'edit' || a.permission === 'manage')
+  ) as PortalAsset[]
+}
+
+/** Null for a dataset that was deleted or that the user cannot see. */
+export const targetDatasets = (ids: string[]) =>
+  Promise.all(ids.map(async (id) => ({ id, asset: await visible(fetchAsset(id)) })))
+
+/** A related table whose key may not stay empty can only be filled in from its parent. */
+export async function withParents(dataset: string): Promise<string[]> {
+  const [asset, relations] = await Promise.all([fetchAsset(dataset), listRelations(dataset)])
+  const schema = (Array.isArray(asset.config?.schema) ? asset.config.schema : []) as {
+    name: string
+    nullable?: boolean
+  }[]
+  const parents = relations
+    .filter(
+      (r) =>
+        r.role === 'child' && schema.some((f) => f.name === r.child_key && f.nullable === false)
+    )
+    .map((r) => r.other.id)
+  return [...new Set([...parents, dataset])]
+}
+
+/** Reads the collection first: the config is stored whole. */
+export async function addTarget(id: string, datasets: string[], forms: FormBindings) {
+  const now = await fetchAsset(id)
+  const targets = [...new Set([...(deploymentTargets(now) ?? []), ...datasets])]
+  return updateAsset(id, {
+    config: {
+      ...now.config,
+      targets: asTargets(targets),
+      formBindings: { ...formBindingsOf(now), ...forms }
+    }
+  })
+}
+export async function removeTarget(id: string, dataset: string) {
+  const now = await fetchAsset(id)
+  const formBindings = { ...formBindingsOf(now) }
+  delete formBindings[dataset]
+  const targets = (deploymentTargets(now) ?? []).filter((t) => t !== dataset)
+  return updateAsset(id, { config: { ...now.config, targets: asTargets(targets), formBindings } })
 }
 
 export interface MissingGrant {
@@ -129,25 +192,34 @@ interface Needed {
   data: boolean
 }
 
-/** The map, its hosted datasets with their related tables, and the forms, with the access needed. */
-async function neededAssets(mapId: string, forms: FormBindings): Promise<Needed[]> {
-  const map = await fetchAsset(mapId)
+/**
+ * The map with its hosted datasets, or the datasets alone, their related tables, and the forms, with
+ * the access needed.
+ */
+async function neededAssets(deployment: PortalAsset): Promise<Needed[]> {
   const out = new Map<string, Needed>()
   const add = (n: Needed) => {
     const had = out.get(n.id)
     if (!had || n.need === 'edit') out.set(n.id, n)
   }
-  add({ id: map.id, title: map.title, need: 'view', data: false })
-  const layers = (Array.isArray(map.config?.layers) ? map.config.layers : []) as LayerItem[]
-  for (const l of layers) {
-    if (fieldLayerMode(l) !== 'dataset') continue
-    const need = l.fieldEditable ? 'edit' : 'view'
-    add({ id: l.assetId!, title: l.name, need, data: true })
-    const relations = (await visible(listRelations(l.assetId!))) ?? []
+  const datasets: Omit<Needed, 'data'>[] = []
+  const targets = deploymentTargets(deployment)
+  if (targets) for (const id of targets) datasets.push({ id, title: 'Dataset', need: 'edit' })
+  else {
+    const map = await fetchAsset(deploymentMapId(deployment))
+    add({ id: map.id, title: map.title, need: 'view', data: false })
+    const layers = (Array.isArray(map.config?.layers) ? map.config.layers : []) as LayerItem[]
+    for (const l of layers)
+      if (fieldLayerMode(l) === 'dataset')
+        datasets.push({ id: l.assetId!, title: l.name, need: l.fieldEditable ? 'edit' : 'view' })
+  }
+  for (const { need, ...d } of datasets) {
+    add({ ...d, need, data: true })
+    const relations = (await visible(listRelations(d.id))) ?? []
     for (const r of relations)
       if (r.role === 'parent') add({ id: r.other.id, title: r.other.title, need, data: true })
   }
-  for (const [dataset, id] of Object.entries(forms))
+  for (const [dataset, id] of Object.entries(formBindingsOf(deployment)))
     if (out.get(dataset)?.need === 'edit')
       add({ id, title: tx('Formulir', 'Form'), need: 'view', data: false })
   return [...out.values()]
@@ -156,7 +228,7 @@ async function neededAssets(mapId: string, forms: FormBindings): Promise<Needed[
 /** Who the deployment is shared with but cannot reach its map or datasets. */
 export async function checkAccess(deployment: PortalAsset): Promise<AccessCheck> {
   const [needed, allShares] = await Promise.all([
-    neededAssets(deploymentMapId(deployment), formBindingsOf(deployment)),
+    neededAssets(deployment),
     listShares(deployment.id)
   ])
   const shares = allShares.filter(live)
