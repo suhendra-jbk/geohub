@@ -4,6 +4,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-29
+
 ### Added
 - GeoHub Field: find a feature on the map by its name or any other value, also offline.
 - GeoHub Field: photos and files are shown in the form before saving, and can be taken out again. *Take a photo* opens the camera.
@@ -325,7 +327,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - App Builder with templates and 21 widgets.
 - Light and dark themes.
 
-[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/suhendra0812/geohub/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/suhendra0812/geohub/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/suhendra0812/geohub/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/suhendra0812/geohub/compare/v0.15.0...v0.16.0

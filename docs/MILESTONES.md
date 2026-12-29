@@ -22,6 +22,7 @@ Each milestone is a minor version (see [VERSIONING.md](VERSIONING.md)). What cha
 | 0.16.0 | 2026-12-23 | Offline basemap & form drafts | [sync & Field](modules/sync-field.md) | #62, #63 |
 | 0.17.0 | 2026-12-23 | Portal & Map Studio redesign | [design system](design-system.md), [branding](modules/branding.md), [assets & Catalogue](modules/assets-catalogue.md), [Map Studio](modules/map-studio.md) | #65, #66 |
 | 0.18.0 | 2026-12-28 | App Builder redesign & live datasets | [App Builder](modules/app-builder.md), [data sources](modules/data-sources.md), [development](DEVELOPMENT.md) | #68, #69, #70, #71, #72, #73, #74 |
+| 0.19.0 | 2026-12-29 | Form Builder & Field collections | [forms](modules/forms.md), [sync & Field](modules/sync-field.md) | #76, #77, #78, #79, #80 |
 
 ## Before 0.1.0
 
@@ -155,6 +156,13 @@ GeoHub started as `geohub-cms`: separate backend and frontend repositories, from
 - **Loading animation** instead of the text *Loading…*.
 - **Development** runs in containers with one command, with hot reload for the web app.
 - **Database**: no migration.
+
+## 0.19.0 — Form Builder & Field collections
+
+- **Form Builder**: forms over a dataset, with conditions, required questions, default values, photos and signatures. They are made blank, from a template or from a dataset, and published in versions.
+- **GeoHub Field** fills in these forms, also offline, on a map or in a collection without a map.
+- **New look for GeoHub Field**, with a search for features and a message that says what came of a save.
+- **Database**: migration 0017 adds the tables of forms and turns assets of type `form` into datasets, with their data. It is not undone by going back to 0.18.0.
 
 ## Next
 
