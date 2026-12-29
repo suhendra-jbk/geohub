@@ -1,6 +1,6 @@
 # Forms
 
-Unreleased. Forms are made in the Form Builder and filled in at GeoHub Field, on a map or without one. Related: [datasets](datasets.md), [sync and Field](sync-field.md), [relations](relations.md), [access control](access-control.md).
+Since 0.19.0. Forms are made in the Form Builder and filled in at GeoHub Field, on a map or without one. Related: [datasets](datasets.md), [sync and Field](sync-field.md), [relations](relations.md), [access control](access-control.md).
 
 ## Purpose
 
