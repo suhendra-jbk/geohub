@@ -121,6 +121,12 @@ export class FieldServer {
     this.items.set(id, { type: 'field', title: id, config: { mapId: `map-${id}` } })
   }
 
+  /** A deployment without a map. */
+  collect(id: string, datasets: string[]) {
+    const targets = datasets.map((datasetId) => ({ datasetId }))
+    this.items.set(id, { type: 'field', title: id, config: { targets } })
+  }
+
   /** Publishes a form (again) and binds it in a deployment. */
   form(id: string, dataset: string, questions: Question[], deployment: string) {
     const version = (this.forms.get(id)?.version ?? 0) + 1

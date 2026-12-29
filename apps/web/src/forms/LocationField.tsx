@@ -95,7 +95,12 @@ export function LocationField({
                 ? `${lat!.toFixed(6)}, ${lng!.toFixed(6)}${
                     value.accuracy != null ? ` (±${Math.round(value.accuracy)} m)` : ''
                   }`
-                : tx('Ketuk peta untuk menaruh pin.', 'Tap the map to place the pin.'))}
+                : navigator.onLine
+                  ? tx('Ketuk peta untuk menaruh pin.', 'Tap the map to place the pin.')
+                  : tx(
+                      'Offline, peta bisa kosong. Pakai GPS agar lokasinya tepat.',
+                      'Offline, the map can be empty. Use GPS to get the right place.'
+                    ))}
         </span>
         {value && !disabled && (
           <button

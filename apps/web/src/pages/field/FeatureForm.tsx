@@ -1,5 +1,13 @@
 // The attribute form of a feature, with its attachments and related records.
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Trash2 } from 'lucide-react'
 import {
@@ -28,7 +36,6 @@ import {
 } from '../../forms/model'
 import { PhotoPicker } from '../../forms/PhotoPicker'
 import { Questions } from '../../forms/Questions'
-import { GeometryBar } from './GeometryBar'
 import type { Reshape } from './useReshape'
 import { FormPlace, useSavedForm } from './useSavedForm'
 
@@ -48,8 +55,7 @@ export function FeatureForm({
   record,
   relation,
   shape,
-  onPlace,
-  onStartShape,
+  location,
   onCover,
   onClose,
   onSaved
@@ -61,14 +67,14 @@ export function FeatureForm({
   draft: Draft
   /** What was entered before, in a form that was not saved. */
   resumed?: SavedForm
-  /** What a record of a related table is called; it is not a feature on the map. */
+  /** What a record is called that is not a feature on the map. */
   record?: string
   /** The relation and the parent of that record. */
   relation?: SavedForm['relation']
-  /** The shape on the map. A table record has none. */
-  shape?: Reshape
-  onPlace?: (how: 'add' | 'move') => void
-  onStartShape?: () => void
+  /** The geometry. A table record has none. */
+  shape?: Pick<Reshape, 'step' | 'canUndo'>
+  /** Where the geometry is set. */
+  location?: (disabled: boolean) => ReactNode
   onCover?: (box: DOMRect) => void
   onClose: () => void
   /** The feature that was saved, or null after a deletion. */
@@ -158,7 +164,7 @@ export function FeatureForm({
             deploymentId: place.deploymentId,
             layerId: place.layerId,
             relation,
-            title: record ?? dataset.title,
+            title: relation && record ? record : dataset.title,
             draft,
             values,
             photos: photos.filter((p) => !attached.current.has(p)),
@@ -191,7 +197,7 @@ export function FeatureForm({
       setBad(items.filter((q) => q.type === 'location').map((q) => q.id))
       return setError(
         step.geometry.type === 'Point'
-          ? tx('Lokasi belum diatur. Ketuk “Tambah titik”.', 'No location yet. Tap “Add point”.')
+          ? tx('Lokasi belum diatur.', 'No location yet.')
           : pathsOf(step.geometry)[0].kind === 'line'
             ? tx('Garis butuh minimal 2 titik.', 'A line needs at least 2 points.')
             : tx('Poligon butuh minimal 3 titik.', 'A polygon needs at least 3 points.')
@@ -324,9 +330,7 @@ export function FeatureForm({
   }
 
   const asksPlace = items.some((q) => q.type === 'location')
-  const bar = shape && onPlace && onStartShape && dataset.canWrite && (
-    <GeometryBar shape={shape} disabled={saving} onPlace={onPlace} onStart={onStartShape} />
-  )
+  const bar = location?.(saving)
 
   return (
     <FieldSheet

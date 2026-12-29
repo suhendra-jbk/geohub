@@ -23,6 +23,18 @@ self.addEventListener('activate', (event) => event.waitUntil((async () => {
   },
 };
 
+/** Packages that get a chunk of their own, with what only they need. */
+const CHUNKS: Record<string, string> = {
+  react: 'react',
+  'react-dom': 'react',
+  'react-router-dom': 'react',
+  'maplibre-gl': 'maplibre',
+  'maplibre-gl-geo-editor': 'editor',
+  '@geoman-io/maplibre-geoman-free': 'editor',
+  echarts: 'echarts',
+  'react-grid-layout': 'grid',
+};
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   // Same-origin in the browser; the dev server proxies /api to the Rust API.
@@ -106,12 +118,12 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 1500,
       rollupOptions: {
         output: {
-          manualChunks: {
-            react: ['react', 'react-dom', 'react-router-dom'],
-            maplibre: ['maplibre-gl'],
-            editor: ['maplibre-gl-geo-editor', '@geoman-io/maplibre-geoman-free'],
-            echarts: ['echarts/core', 'echarts/charts', 'echarts/components', 'echarts/renderers'],
-            grid: ['react-grid-layout'],
+          manualChunks(id) {
+            // Every page with a lazy part needs this helper. Left alone, it ends up in one of the
+            // big chunks below, and every such page then loads the map engine.
+            if (id.includes('vite/preload-helper')) return 'preload';
+            const pkg = /node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(id)?.[1];
+            return pkg && CHUNKS[pkg];
           },
         },
       },

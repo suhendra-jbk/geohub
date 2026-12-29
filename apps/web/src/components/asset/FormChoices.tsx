@@ -6,19 +6,21 @@ import {
   type FormBindings
 } from '../../services/api/fieldDeployments'
 import { publishedForms, type PublishedForm } from '../../services/api/forms'
-import type { LayerItem } from '../../types/map'
 import { tx } from '../../i18n'
 import { errMsg } from './AssetPanels'
 
-/** Which form officers fill in for each dataset they can edit; without one, the generated form. */
+/**
+ * Which form officers fill in for each dataset they can edit and its related tables; without one,
+ * the generated form.
+ */
 export function FormChoices({
-  layers,
+  datasets,
   value,
   disabled,
   onlyWithForms = false,
   onChange
 }: {
-  layers: LayerItem[]
+  datasets: CollectedDataset[]
   value: FormBindings
   disabled: boolean
   /** Leaves out datasets without a form to choose. */
@@ -27,10 +29,10 @@ export function FormChoices({
 }) {
   const [found, setFound] = useState<(CollectedDataset & { forms: PublishedForm[] })[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  // The layers of a map are a new list on every render of the caller.
-  const key = layers.map((l) => `${l.assetId}:${!!l.fieldEditable}`).join()
+  // A new list on every render of the caller.
+  const key = datasets.map((d) => d.id).join()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const stable = useMemo(() => layers, [key])
+  const stable = useMemo(() => datasets, [key])
   useEffect(() => {
     let alive = true
     collectedDatasets(stable)

@@ -29,7 +29,7 @@ import { syncLayersToMap, removeLayerFromMap, styleReady } from './lib/mapSync'
 import { buildMeasurementGeoJson } from './lib/geometry'
 import { computeScaleBar, scaleDenominator } from './lib/scaleBar'
 import { mapInsets, NO_INSETS, PANEL } from './lib/mapInsets'
-import { snappingSetting } from './lib/snapping'
+import { snappingSetting } from './lib/snappingSetting'
 import { LayerItem } from './types/map'
 
 import { useMap } from './app/hooks/useMap'

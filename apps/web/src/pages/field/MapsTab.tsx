@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
+  ClipboardList,
   Download,
   Layers2,
   Map as MapIcon,
@@ -41,7 +42,7 @@ export const fmtTime = (iso: string | null) =>
 const editableCount = (d: DeploymentMeta) =>
   d.config.layers.filter((l) => l.fieldEditable && fieldLayerMode(l) === 'dataset').length
 
-/** The maps on this device, the ones that can be downloaded, and data left by the old version. */
+/** The collections on this device, the ones that can be downloaded, and data left by the old version. */
 export function MapsTab({
   deployments,
   legacy,
@@ -121,8 +122,8 @@ export function MapsTab({
       title: tx('Hapus “{t}” dari perangkat?', 'Remove “{t}” from this device?', { t: d.title }),
       message:
         tx(
-          'Peta ini bisa diunduh lagi. Perubahan yang belum terkirim tetap disimpan sampai tersinkron.',
-          'You can download this map again. Unsent changes are kept until they are synced.'
+          'Koleksi ini bisa diunduh lagi. Perubahan yang belum terkirim tetap disimpan sampai tersinkron.',
+          'You can download this collection again. Unsent changes are kept until they are synced.'
         ) +
         (lost
           ? ' ' +
@@ -170,8 +171,8 @@ export function MapsTab({
           <input
             type="search"
             value={find}
-            placeholder={tx('Cari peta', 'Search maps')}
-            aria-label={tx('Cari peta', 'Search maps')}
+            placeholder={tx('Cari koleksi', 'Search collections')}
+            aria-label={tx('Cari koleksi', 'Search collections')}
             onChange={(e) => setFind(e.target.value)}
           />
         </label>
@@ -180,8 +181,8 @@ export function MapsTab({
       {deployments.length === 0 && (
         <p className="muted">
           {tx(
-            'Belum ada peta offline. Unduh dari daftar di bawah.',
-            'No offline maps yet. Download one from the list below.'
+            'Belum ada koleksi offline. Unduh dari daftar di bawah.',
+            'No offline collections yet. Download one from the list below.'
           )}
         </p>
       )}
@@ -197,7 +198,11 @@ export function MapsTab({
                 onClick={() => (d.status === 'partial' ? onDownload(d.id) : onOpen(d.id))}
               >
                 <span className="field-card-icon">
-                  <MapIcon size={22} strokeWidth={1.5} />
+                  {d.targets ? (
+                    <ClipboardList size={22} strokeWidth={1.5} />
+                  ) : (
+                    <MapIcon size={22} strokeWidth={1.5} />
+                  )}
                 </span>
                 <span className="grow">
                   <strong>
@@ -238,7 +243,13 @@ export function MapsTab({
                     <span className="field-state ok">
                       <CheckCircle2 size={14} strokeWidth={1.75} />
                       {tx('Siap offline', 'Ready offline')} ·{' '}
-                      {tx('{n} layer bisa diedit', '{n} editable layers', { n: editableCount(d) })}
+                      {d.targets
+                        ? tx('{n} dataset, tanpa peta', '{n} datasets, no map', {
+                            n: d.targets.length
+                          })
+                        : tx('{n} layer bisa diedit', '{n} editable layers', {
+                            n: editableCount(d)
+                          })}
                     </span>
                   )}
                 </span>
@@ -246,11 +257,11 @@ export function MapsTab({
               <PopMenu
                 className="field-icon"
                 menuClassName="field-menu"
-                title={tx('Menu peta {t}', 'Menu of map {t}', { t: d.title })}
+                title={tx('Menu {t}', 'Menu of {t}', { t: d.title })}
                 items={[
                   d.status !== 'partial' && {
                     icon: <Download size={18} strokeWidth={1.75} />,
-                    label: tx('Muat ulang peta', 'Reload map'),
+                    label: tx('Muat ulang', 'Reload'),
                     disabled: !online || !!busy,
                     onClick: () => onReload(d.id)
                   },
@@ -261,6 +272,7 @@ export function MapsTab({
                     onClick: () => onSync(d)
                   },
                   d.status !== 'partial' &&
+                    !d.targets &&
                     !!offlineBasemapOf(basemapOf(d.config.basemapId)) && {
                       icon: <Layers2 size={18} strokeWidth={1.75} />,
                       label: tx('Peta dasar offline', 'Offline basemap'),
@@ -334,17 +346,21 @@ export function MapsTab({
       {available && others.length === 0 && (
         <p className="muted">
           {deployments.length
-            ? tx('Tidak ada peta lain.', 'No other maps.')
+            ? tx('Tidak ada koleksi lain.', 'No other collections.')
             : tx(
-                'Belum ada peta untuk Anda. Minta pengelola membuat koleksi Field lewat “Deploy ke Field” di Map Studio dan membagikannya.',
-                'No maps for you yet. Ask a manager to create a Field collection with “Deploy to Field” in Map Studio and to share it.'
+                'Belum ada koleksi untuk Anda. Minta pengelola membuatnya dari Map Studio atau dari sebuah formulir, lalu membagikannya.',
+                'No collections for you yet. Ask a manager to create one from Map Studio or from a form, and to share it.'
               )}
         </p>
       )}
       {offeredPages.shown.map((a) => (
         <div key={a.id} className="field-card">
           <span className="field-card-icon off">
-            <MapIcon size={22} strokeWidth={1.5} />
+            {a.config?.targets ? (
+              <ClipboardList size={22} strokeWidth={1.5} />
+            ) : (
+              <MapIcon size={22} strokeWidth={1.5} />
+            )}
           </span>
           <span className="grow">
             <strong>{a.title}</strong>

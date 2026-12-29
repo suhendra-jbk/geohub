@@ -1,5 +1,5 @@
-// Field deployments on this device: a map with its configuration, and the
-// datasets it needs, ready to work offline.
+// Field deployments on this device: a map with its configuration and the datasets it needs,
+// or datasets without a map, ready to work offline.
 import { fetchAsset, searchAssets, setFavorite } from '../services/api'
 import { fetchForm } from '../services/api/forms'
 import { basemapFor, DEFAULT_BASEMAP } from '../services/basemaps'
@@ -76,15 +76,21 @@ async function readForms(bindings: unknown): Promise<Record<string, DeployedForm
   )
 }
 
+const targetsOf = (config: Record<string, unknown> | undefined): string[] | undefined =>
+  Array.isArray(config?.targets)
+    ? config.targets.map((t: { datasetId: string }) => t.datasetId)
+    : undefined
+
 /** Read the deployment and its map, keeping what the device knows about the datasets. */
 async function readDeployment(id: string, fresh = false): Promise<DeploymentMeta> {
   const had = await db.get<DeploymentMeta>('deployments', id)
   const asset = await fetchAsset(id)
   if (asset.type !== 'field')
     throw new Error(tx('Aset ini bukan koleksi Field.', 'This asset is not a Field collection.'))
-  const mapId = String(asset.config?.mapId ?? '')
-  const map = await fetchAsset(mapId)
-  const raw = (map.config ?? {}) as Partial<SavedMapConfig>
+  const targets = targetsOf(asset.config)
+  const mapId = targets ? '' : String(asset.config?.mapId ?? '')
+  const map = targets ? null : await fetchAsset(mapId)
+  const raw = (map?.config ?? {}) as Partial<SavedMapConfig>
   const config: SavedMapConfig = {
     basemapId: raw.basemapId,
     center: raw.center,
@@ -94,7 +100,7 @@ async function readDeployment(id: string, fresh = false): Promise<DeploymentMeta
     layers: Array.isArray(raw.layers) ? raw.layers.filter((l) => l?.id) : []
   }
   const datasets: Record<string, DatasetState> = {}
-  for (const d of datasetIds(config)) {
+  for (const d of targets ?? datasetIds(config)) {
     // Another deployment may have brought the dataset already; it is still refreshed below.
     datasets[d] = had?.datasets[d] ?? 'pending'
   }
@@ -102,10 +108,11 @@ async function readDeployment(id: string, fresh = false): Promise<DeploymentMeta
     id,
     title: asset.title,
     description: asset.description,
+    targets,
     mapId,
-    mapTitle: map.title,
+    mapTitle: map?.title ?? '',
     config,
-    basemapStyle: await basemapStyle(config, had?.basemapStyle, fresh),
+    basemapStyle: map ? await basemapStyle(config, had?.basemapStyle, fresh) : undefined,
     datasets,
     forms: await readForms(asset.config?.formBindings),
     status: had?.status === 'ready' ? 'ready' : 'partial',

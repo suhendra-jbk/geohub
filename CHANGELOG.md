@@ -10,10 +10,13 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - GeoHub Field: after saving, a message says whether the feature was sent, is only on this device, or needs a look.
 - Form Builder: make a form from nothing, a template or a dataset, with choices stored as text or numbers, default values, dates with a time, a map for the location, required questions, conditions, photos and signatures, and a preview on a phone.
 - GeoHub Field: fill in a form of the Form Builder instead of the generated one, also offline. Choose it for each dataset on the page of the Field collection, or in *Deploy to Field*. Photos and signatures are stored with the question they answer.
+- GeoHub Field: collections without a map. *Send to GeoHub Field* on the page of a published form puts it in a new or existing collection. Officers get a list of records and the form, also offline; a location is set on a small map, by GPS or by drawing.
+- GeoHub Field: an entry of *Not sent* without a place on the map, such as an inspection, opens the feature it belongs to.
 - API: forms, a layer of questions over a dataset, with drafts and published versions. Publishing creates the dataset or adds its columns. A field deployment can name datasets instead of a map, and bind forms to them.
 - API: attachments can carry the question they answer (`question_id`).
 
 ### Changed
+- The start page of GeoHub Field no longer loads the map engine; it comes with the first map.
 - A field deployment is now called a *Field collection* (*Koleksi Field*). Its type, links and API stay the same.
 - API: an asset of type `form` no longer holds data. Existing ones become datasets, with their data, schema, sharing and policies. `POST /api/assets` does not create forms any more; use `POST /api/forms`.
 - GeoHub Field: new look. The list of maps starts with one card that says whether everything is sent. On the map, layers and legend are one panel, and the compass only shows when the map is turned or tilted.

@@ -15,11 +15,11 @@ const KIND = {
 /** The edits and attachments that have not reached the server yet. */
 export function UnsentTab({
   items,
-  mapOf
+  linkOf
 }: {
   items: UnsentItem[]
-  /** A map on this device that shows the dataset. */
-  mapOf: (assetId: string) => string | undefined
+  /** Where a change can be looked at on this device. */
+  linkOf: (item: UnsentItem) => string | undefined
 }) {
   const pages = usePages(items)
   return (
@@ -29,7 +29,7 @@ export function UnsentTab({
       )}
       {pages.shown.map((item) => {
         const { icon: Icon, label } = KIND[item.kind]
-        const map = item.onMap ? mapOf(item.assetId) : undefined
+        const link = linkOf(item)
         const parts = [...item.fields, ...(item.reshaped ? [tx('geometri', 'geometry')] : [])]
         const body = (
           <>
@@ -45,16 +45,16 @@ export function UnsentTab({
               {parts.length > 0 && <span className="field-state wrap">{parts.join(', ')}</span>}
               <span className="field-state">{fmtTime(item.at)}</span>
             </span>
-            {map && <ChevronRight size={18} strokeWidth={1.75} className="muted" />}
+            {link && <ChevronRight size={18} strokeWidth={1.75} className="muted" />}
           </>
         )
         return (
           <div key={item.key} className="field-card column">
-            {map ? (
+            {link ? (
               <Link
                 className="field-card-open"
-                to={`/field/${map}?feature=${item.assetId}:${item.featureId}`}
-                aria-label={tx('Lihat {t} di peta', 'Show {t} on the map', { t: item.name })}
+                to={link}
+                aria-label={tx('Buka {t}', 'Open {t}', { t: item.name })}
               >
                 {body}
               </Link>

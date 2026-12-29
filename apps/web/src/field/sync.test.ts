@@ -21,7 +21,7 @@ import {
   subscribe,
   syncAll
 } from './sync'
-import { listUnsent, outcomeOf } from './unsent'
+import { linkOf, listUnsent, outcomeOf } from './unsent'
 
 vi.mock('../services/api/assets', async (original) => ({
   ...(await original<typeof import('../services/api/assets')>()),
@@ -457,5 +457,59 @@ describe('forms', () => {
     expect(await filesOf('hidran', 'h1')).toEqual({ q: 2 })
     online(false)
     expect(await filesOf('hidran', 'h1')).toBe('unknown')
+  })
+})
+
+describe('collections without a map', () => {
+  const relation = { id: 'r1', name: 'Inspeksi', child_key: 'hidran_id', other: { id: 'inspeksi' } }
+  const all = () => db.all<DeploymentMeta>('deployments')
+  beforeEach(() => {
+    server.dataset('inspeksi', { geometry: 'none' })
+    server.write('inspeksi', 'i1', { nama: 'I1', hidran_id: 'h1' })
+    server.collect('B', ['inspeksi'])
+  })
+
+  it('bring their datasets and forms without asking for a map', async () => {
+    server.form('F', 'inspeksi', [{ id: 'q', type: 'text', label: 'Nama', column: 'nama' }], 'B')
+    server.log = []
+    const d = await downloadDeployment('B')
+    expect(d).toMatchObject({
+      targets: ['inspeksi'],
+      datasets: { inspeksi: 'ready' },
+      forms: { inspeksi: { version: 1 } }
+    })
+    expect(server.log.some((l) => l.includes('map-'))).toBe(false)
+    expect(await propsOf('inspeksi', 'i1')).toMatchObject({ nama: 'I1' })
+    server.collect('B', ['inspeksi', 'hidran'])
+    await syncAll()
+    expect((await db.get<DeploymentMeta>('deployments', 'B'))?.targets).toEqual([
+      'inspeksi',
+      'hidran'
+    ])
+  })
+
+  it('keep a table that a map no longer needs', async () => {
+    server.datasets.get('hidran')!.relations = [relation]
+    await syncAll()
+    await downloadDeployment('B')
+    await removeDeployment('A')
+    expect(await db.get('datasets', 'hidran')).toBeUndefined()
+    expect(await row('inspeksi', 'i1')).toBeDefined()
+    await removeDeployment('B')
+    expect(await db.get('datasets', 'inspeksi')).toBeUndefined()
+  })
+
+  it('open an unsent record without a place; a map opens its parent', async () => {
+    server.datasets.get('hidran')!.relations = [relation]
+    await syncAll()
+    online(false)
+    const id = await saveFeature('inspeksi', null, null, { nama: 'I2', hidran_id: 'h1' })
+    const [item] = await listUnsent()
+    expect(linkOf(item, await all())).toBe('/field/A?feature=hidran:h1')
+    online(true)
+    await downloadDeployment('B')
+    const b = (await all()).filter((d) => d.id === 'B')
+    expect(linkOf(item, b)).toBe(`/field/B?feature=inspeksi:${id}`)
+    expect(linkOf({ ...item, spots: [] }, await all())).toBeUndefined()
   })
 })

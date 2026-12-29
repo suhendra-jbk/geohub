@@ -83,7 +83,7 @@ export function FieldAccessCheck({ asset, shares }: { asset: PortalAsset; shares
 
   return (
     <div className="ad-access-check">
-      <h4>{tx('Akses ke peta, dataset, dan formulir', 'Access to the map, datasets and forms')}</h4>
+      <h4>{tx('Akses ke isi koleksi', 'Access to what is in it')}</h4>
       <p className="gh-muted small">
         {tx(
           'Membagikan koleksi Field tidak membagikan peta, dataset, dan formulir di dalamnya.',
