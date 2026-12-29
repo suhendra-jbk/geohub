@@ -9,18 +9,46 @@ import { tx } from '../../i18n'
 export function AnalysisSource({ record }: { record: AnalysisRecord }) {
   const s = record.settings
   const source = (id: string) => <SourceLink key={id} id={id} />
-  const body: ReactNode =
-    s.tool === 'buffer' ? (
-      <>
-        Buffer {s.distance_m} m {tx('dari', 'of')} {source(s.input)}
-        {s.dissolve && tx(', digabung', ', merged')}
-      </>
-    ) : (
-      <>
-        {tx('Ringkasan', 'Summary of')} {source(s.features)} {tx('per', 'by')} {source(s.areas)}
-      </>
-    )
-  return <span>{body}</span>
+  const body = (): ReactNode => {
+    switch (s.tool) {
+      case 'buffer':
+        return (
+          <>
+            Buffer {s.distance_m} m {tx('dari', 'of')} {source(s.input)}
+            {s.dissolve && tx(', digabung', ', merged')}
+          </>
+        )
+      case 'summarize':
+        return (
+          <>
+            {tx('Ringkasan', 'Summary of')} {source(s.features)} {tx('per', 'by')} {source(s.areas)}
+          </>
+        )
+      case 'clip':
+      case 'intersect':
+        return (
+          <>
+            {s.tool === 'clip' ? 'Clip' : 'Intersect'} {source(s.input)} {tx('dengan', 'with')}{' '}
+            {source(s.areas)}
+          </>
+        )
+      case 'dissolve':
+        return (
+          <>
+            Dissolve {source(s.input)}
+            {s.field && <> {tx('per kolom {f}', 'by field {f}', { f: s.field })}</>}
+          </>
+        )
+      case 'join':
+        return (
+          <>
+            {source(s.input)} {tx('dengan atribut', 'with the attributes of')} {source(s.source)}
+            {s.distance_m && tx(' terdekat (≤ {d} m)', ' nearest (≤ {d} m)', { d: s.distance_m })}
+          </>
+        )
+    }
+  }
+  return <span>{body()}</span>
 }
 
 function SourceLink({ id }: { id: string }) {

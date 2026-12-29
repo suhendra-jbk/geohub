@@ -3856,3 +3856,166 @@ async fn analysis_reads_what_the_caller_may_read() {
     let (_, left) = admin.get(&format!("/api/assets?q=Gagal{run}")).await;
     assert_eq!(left.as_array().unwrap().len(), 0);
 }
+
+#[tokio::test]
+async fn analysis_overlays_and_joins() {
+    let Some(c) = history_ctx().await else { return };
+    let (admin, worker, run) = (&c.admin, &c.worker, &c.run);
+    let feature = |t: &str, coords: Value, props: Value| json!({ "type": "Feature", "geometry": { "type": t, "coordinates": coords }, "properties": props });
+    let rect = |x0: f64, x1: f64| json!([[[x0, 0.0], [x1, 0.0], [x1, 0.01], [x0, 0.01], [x0, 0.0]]]);
+    let make = async |title: &str, geometry: &str, fields: &[(&str, &str)], features: Vec<Value>| -> String {
+        let schema: Value = fields.iter().map(|(n, t)| json!({ "name": n, "dataType": t, "nullable": true })).collect();
+        let config = json!({ "kind": "vector", "geometry_type": geometry, "schema": schema,
+                             "data": { "type": "FeatureCollection", "features": features } });
+        let body = json!({ "title": format!("{title} {run}"), "type": "dataset", "access": "private", "tags": [], "config": config });
+        let (s, r) = admin.post("/api/assets", body).await;
+        assert_eq!(s, StatusCode::OK, "{r}");
+        uid(&r)
+    };
+    // Two zones side by side, and parcels: one inside zona A, one across both (three quarters in
+    // B), one outside.
+    let zones = make(
+        "Zona",
+        "Polygon",
+        &[("nama", "text"), ("kelas", "text")],
+        vec![
+            feature("Polygon", rect(107.0, 107.01), json!({ "nama": "A", "kelas": "industri" })),
+            feature("Polygon", rect(107.01, 107.02), json!({ "nama": "B", "kelas": "hunian" })),
+        ],
+    )
+    .await;
+    let parcels = make(
+        "Persil",
+        "Polygon",
+        &[("nama", "text"), ("pemilik", "text"), ("luas", "decimal")],
+        vec![
+            feature("Polygon", rect(107.002, 107.004), json!({ "nama": "p1", "pemilik": "x", "luas": 10 })),
+            feature("Polygon", rect(107.009, 107.013), json!({ "nama": "p2", "pemilik": "x", "luas": 5.5 })),
+            feature("Polygon", rect(107.03, 107.04), json!({ "nama": "p3", "pemilik": "y", "luas": 1 })),
+        ],
+    )
+    .await;
+    let points = make(
+        "Titik",
+        "Point",
+        &[("nama", "text")],
+        vec![
+            feature("Point", json!([107.005, 0.005]), json!({ "nama": "t1" })),
+            feature("Point", json!([107.0215, 0.005]), json!({ "nama": "t2" })),
+            feature("Point", json!([107.2, 0.005]), json!({ "nama": "t3" })),
+        ],
+    )
+    .await;
+    let lines = make(
+        "Pipa",
+        "LineString",
+        &[("nama", "text")],
+        vec![
+            feature("LineString", json!([[107.005, 0.005], [107.015, 0.005]]), json!({ "nama": "l1" })),
+            feature("LineString", json!([[107.015, 0.005], [107.03, 0.005]]), json!({ "nama": "l2" })),
+        ],
+    )
+    .await;
+    let xs = |f: &Value| -> (f64, f64) {
+        fn walk(v: &Value, out: &mut Vec<f64>) {
+            let a = v.as_array().unwrap();
+            if a[0].is_number() {
+                out.push(a[0].as_f64().unwrap());
+            } else {
+                a.iter().for_each(|v| walk(v, out));
+            }
+        }
+        let mut out = vec![];
+        walk(&f["geometry"]["coordinates"], &mut out);
+        (out.iter().copied().fold(f64::MAX, f64::min), out.iter().copied().fold(f64::MIN, f64::max))
+    };
+    let near = |a: (f64, f64), b: (f64, f64)| assert!((a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6, "{a:?} is not {b:?}");
+    let kind = async |r: &Value| -> Value {
+        admin.get(&format!("/api/assets/{}", r["result"]["dataset_id"].as_str().unwrap())).await.1["config"]["geometry_type"].clone()
+    };
+
+    // ---- clip: cut at the outer edge of the zones, not between them; attributes stay
+    let r = analyse(admin, json!({ "tool": "clip", "input": lines, "areas": zones, "title": "Clip" })).await;
+    let fs = analysed(admin, &r).await;
+    assert_eq!((fs.len(), kind(&r).await), (2, json!("MultiLineString")));
+    near(xs(&fs[0]), (107.005, 107.015));
+    near(xs(&fs[1]), (107.015, 107.02));
+    let r = analyse(admin, json!({ "tool": "clip", "input": points, "areas": zones, "title": "Clip titik" })).await;
+    let fs = analysed(admin, &r).await;
+    assert_eq!((fs.len(), &fs[0]["properties"]["nama"], &fs[0]["geometry"]["type"]), (1, &json!("t1"), &json!("Point")));
+    assert_eq!(kind(&r).await, "Point");
+
+    // ---- intersect: a piece per zone, with both attributes and the second `nama` renamed
+    let r = analyse(admin, json!({ "tool": "intersect", "input": parcels, "areas": zones, "title": "Intersect" })).await;
+    let mut fs = analysed(admin, &r).await;
+    fs.sort_by_key(|f| format!("{}{}", f["properties"]["nama"], f["properties"]["nama_2"]));
+    let got: Vec<(&str, &str, &str)> = fs
+        .iter()
+        .map(|f| {
+            let p = |k: &str| f["properties"][k].as_str().unwrap();
+            (p("nama"), p("nama_2"), p("kelas"))
+        })
+        .collect();
+    assert_eq!(got, [("p1", "A", "industri"), ("p2", "A", "industri"), ("p2", "B", "hunian")]);
+    near(xs(&fs[1]), (107.009, 107.01));
+    near(xs(&fs[2]), (107.01, 107.013));
+
+    // ---- dissolve: by a field, and everything into one line
+    let body = json!({ "tool": "dissolve", "input": parcels, "field": "pemilik", "title": "Dissolve", "stats": [{ "field": "luas", "op": "sum" }] });
+    let r = analyse(admin, body).await;
+    let mut fs = analysed(admin, &r).await;
+    fs.sort_by_key(|f| f["properties"]["pemilik"].to_string());
+    assert_eq!(fs.len(), 2);
+    assert_eq!((&fs[0]["properties"]["jumlah"], fs[0]["properties"]["total_luas"].as_f64()), (&json!(2), Some(15.5)));
+    near(xs(&fs[0]), (107.002, 107.013));
+    let r = analyse(admin, json!({ "tool": "dissolve", "input": lines, "title": "Satu garis" })).await;
+    let fs = analysed(admin, &r).await;
+    assert_eq!((fs.len(), &fs[0]["properties"]), (1, &json!({ "jumlah": 2 })));
+    assert_eq!(fs[0]["geometry"]["coordinates"].as_array().unwrap().len(), 1, "lines that meet become one: {}", fs[0]);
+
+    // ---- join: the zone with the larger part, and features without a match stay
+    let r = analyse(admin, json!({ "tool": "join", "input": parcels, "source": zones, "title": "Join" })).await;
+    let fs = analysed(admin, &r).await;
+    let got: Vec<(&Value, &Value)> = fs.iter().map(|f| (&f["properties"]["kelas"], &f["properties"]["jumlah"])).collect();
+    assert_eq!(got, [(&json!("industri"), &json!(1)), (&json!("hunian"), &json!(2)), (&Value::Null, &json!(0))]);
+    // t2 is 0.0015 degree (167 m) from zona B, t3 too far from anything.
+    let r = analyse(admin, json!({ "tool": "join", "input": points, "source": zones, "distance_m": 200, "title": "Terdekat" })).await;
+    let fs = analysed(admin, &r).await;
+    assert_eq!((&fs[0]["properties"]["kelas"], fs[0]["properties"]["jarak_m"].as_f64()), (&json!("industri"), Some(0.0)));
+    assert_eq!(fs[1]["properties"]["kelas"], "hunian");
+    assert!((fs[1]["properties"]["jarak_m"].as_f64().unwrap() - 167.0).abs() < 1.0, "{}", fs[1]);
+    assert!(fs[2]["properties"].get("kelas").is_none(), "{}", fs[2]);
+    let r = analyse(admin, json!({ "tool": "join", "input": points, "source": zones, "distance_m": 160, "title": "Terlalu jauh" })).await;
+    assert!(analysed(admin, &r).await[1]["properties"].get("kelas").is_none());
+
+    // ---- policies hold for the second input as well: the worker sees zona A without its class
+    for d in [&zones, &parcels] {
+        let share = json!({ "principal_type": "team", "principal_id": c.team_id, "permission": "view" });
+        assert_eq!(admin.put(&format!("/api/assets/{d}/shares"), share).await.0, StatusCode::OK);
+    }
+    let rule = json!({ "name": "A", "rule": { "principal": { "kind": "team", "id": c.team_id },
+        "row_filter": { "op": "eq", "field": "nama", "value": "A" }, "fields": ["nama"], "editable": false } });
+    assert_eq!(admin.post(&format!("/api/assets/{zones}/policies"), rule).await.0, StatusCode::OK);
+    for tool in [
+        json!({ "tool": "intersect", "input": parcels, "areas": zones, "title": "w" }),
+        json!({ "tool": "clip", "input": parcels, "areas": zones, "title": "w" }),
+        json!({ "tool": "join", "input": parcels, "source": zones, "title": "w" }),
+    ] {
+        let r = analyse(worker, tool.clone()).await;
+        let fs = analysed(worker, &r).await;
+        assert!(fs.iter().all(|f| f["properties"].get("kelas").is_none()), "{tool}");
+        assert!(fs.iter().all(|f| f["properties"]["nama_2"] != "B"), "{tool}");
+        if tool["tool"] != "join" {
+            assert_eq!(fs.len(), 2, "{tool}");
+            near(xs(&fs[1]), (107.009, 107.01));
+        }
+    }
+    let hidden = json!({ "tool": "dissolve", "input": zones, "field": "kelas", "title": "w" });
+    let (s, e) = worker.post("/api/analyses", hidden).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(e["error"]["message"].as_str().unwrap().contains("tidak ditemukan"), "{e}");
+
+    // ---- areas have to be polygons
+    let r = analyse(admin, json!({ "tool": "clip", "input": parcels, "areas": lines, "title": "x" })).await;
+    assert!(r["status"] == "error" && r["message"].as_str().unwrap().contains("poligon"), "{r}");
+}
