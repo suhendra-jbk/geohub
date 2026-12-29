@@ -27,6 +27,15 @@ export const createForm = (body: {
 
 export const fetchForm = (id: string) => request<FormInfo>(`/api/assets/${id}/form`)
 
+export interface PublishedForm {
+  id: string
+  title: string
+  version: number
+}
+/** The published forms of a dataset that the user can see. */
+export const publishedForms = (dataset: string) =>
+  request<PublishedForm[]>(`/api/assets/${dataset}/forms`)
+
 /** Fails with 409 when the draft was changed since `revision`. */
 export const saveFormDraft = (id: string, revision: number, questions: Question[]) =>
   send<{ revision: number }>('PUT', `/api/assets/${id}/form/draft`, { revision, questions })

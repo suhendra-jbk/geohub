@@ -46,7 +46,7 @@ const enDict: Record<TranslationKey, string | readonly string[]> = {
   'typeLabel.datasource': 'Database',
   'typeLabel.raster': 'Raster',
   'typeLabel.form': 'Form',
-  'typeLabel.field': 'Field deployment',
+  'typeLabel.field': 'Field collection',
   'access.private': 'Private',
   'access.org': 'Organization',
   'access.public': 'Public',

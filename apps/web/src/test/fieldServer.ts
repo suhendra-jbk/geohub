@@ -1,6 +1,7 @@
 // A stand-in for the GeoHub API, as far as GeoHub Field uses it. It follows the rules of
 // `routes::features`: one result per op, optimistic versions, a cursor over a global sequence.
 import type { FieldField } from '../field/db'
+import type { Definition, Question } from '../forms/model'
 
 interface Row {
   version: number
@@ -45,8 +46,10 @@ export class FieldServer {
   items = new Map<string, { type: string; title: string; config: Record<string, unknown> }>()
   favorites = new Set<string>()
   /** The ones that were completed. */
-  attachments: { dataset: string; feature: string; filename: string }[] = []
-  private uploads = new Map<string, { dataset: string; feature: string; filename: string }>()
+  attachments: { dataset: string; feature: string; filename: string; question?: string }[] = []
+  private uploads = new Map<string, (typeof this.attachments)[number]>()
+  /** Published forms; they are items too. */
+  forms = new Map<string, { dataset: string; version: number; definition: Definition }>()
   private completed = new Set<string>()
   /** Items that are deleted or no longer shared. */
   gone = new Set<string>()
@@ -118,6 +121,14 @@ export class FieldServer {
     this.items.set(id, { type: 'field', title: id, config: { mapId: `map-${id}` } })
   }
 
+  /** Publishes a form (again) and binds it in a deployment. */
+  form(id: string, dataset: string, questions: Question[], deployment: string) {
+    const version = (this.forms.get(id)?.version ?? 0) + 1
+    this.forms.set(id, { dataset, version, definition: { questions } })
+    this.items.set(id, { type: 'form', title: id, config: {} })
+    this.items.get(deployment)!.config.formBindings = { [dataset]: id }
+  }
+
   fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input), 'http://geohub.test')
     const method = init.method ?? 'GET'
@@ -142,6 +153,14 @@ export class FieldServer {
       this.favorites[method === 'POST' ? 'add' : 'delete'](id)
       return json({})
     }
+    const form = this.forms.get(id)
+    if (form && what === 'form')
+      return json({
+        id,
+        dataset_id: form.dataset,
+        dataset_state: 'ok',
+        published: { version: form.version, definition: form.definition, published_at: '' }
+      })
     const item = this.items.get(id)
     if (item) return json({ id, ...item, favorited: this.favorites.has(id) })
     const d = this.datasets.get(id)
@@ -155,10 +174,16 @@ export class FieldServer {
       })
     if (what === 'relations') return json(d.relations.map((r) => ({ ...r, role: 'parent' })))
     if (what === 'features' && last === 'attachments') {
-      const { id: wanted, filename } = JSON.parse(String(init.body))
       if (!this.props(id, feature)) return refuse(404, 'not_found')
+      if (method === 'GET')
+        return json(
+          this.attachments
+            .filter((a) => a.feature === feature)
+            .map((a, i) => ({ id: `a${i}`, question_id: a.question ?? null }))
+        )
+      const { id: wanted, filename, question_id: question } = JSON.parse(String(init.body))
       if (this.completed.has(wanted)) return json({ id: wanted, status: 'ready' })
-      this.uploads.set(wanted, { dataset: id, feature, filename })
+      this.uploads.set(wanted, { dataset: id, feature, filename, ...(question && { question }) })
       return json({ id: wanted, status: 'pending', upload_url: 'http://storage/put' })
     }
     if (what !== 'sync') return refuse(404, 'not_found')

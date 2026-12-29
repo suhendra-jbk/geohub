@@ -36,7 +36,7 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 
   Hosted datasets are saved per feature through the versioned sync API. Policies apply, and other people's changes are not overwritten. Imported datasets and tables have no edit tools.
 - **Saving**: the map configuration (layers, basemap, view) is stored in the asset's `config`, together with the app version. Opening a map restores its view.
-- **Deploy to Field** (button beside *Save*): creates a [field deployment](sync-field.md#field-deployments) of the saved map. Unsaved changes have to be saved first, because Field opens the saved map.
+- **Deploy to Field** (button beside *Save*): creates a [Field collection](sync-field.md#field-collections) of the saved map, with a [form](forms.md) for each editable dataset that has one. Unsaved changes have to be saved first, because Field opens the saved map.
 
 ### Snapping
 

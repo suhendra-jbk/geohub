@@ -1,5 +1,6 @@
 // Keeps an open form on the device while it is filled in; see `field/forms.ts`.
 import { createContext, useCallback, useEffect, useRef, useState } from 'react'
+import type { DeploymentMeta } from '../../field/db'
 import { dropForm, keepForm, type SavedForm } from '../../field/forms'
 import { newId } from '../../field/sync'
 
@@ -7,6 +8,8 @@ import { newId } from '../../field/sync'
 export const FormPlace = createContext<{
   deploymentId: string
   layerId: string
+  /** The forms of the deployment, also for related tables. */
+  forms?: DeploymentMeta['forms']
   /** The form of a related record to open again. */
   open?: SavedForm
 } | null>(null)

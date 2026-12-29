@@ -46,7 +46,7 @@ const idDict = {
   'typeLabel.datasource': 'Database',
   'typeLabel.raster': 'Raster',
   'typeLabel.form': 'Formulir',
-  'typeLabel.field': 'Peta Field',
+  'typeLabel.field': 'Koleksi Field',
   'access.private': 'Privat',
   'access.org': 'Organisasi',
   'access.public': 'Publik',

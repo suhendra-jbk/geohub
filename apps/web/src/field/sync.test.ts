@@ -12,7 +12,15 @@ import {
   type QueuedOp
 } from './db'
 import { chooseFavorite, downloadDeployment, isFavorite, removeDeployment } from './deployments'
-import { attach, deleteFeature, discardQueued, saveFeature, subscribe, syncAll } from './sync'
+import {
+  attach,
+  deleteFeature,
+  discardQueued,
+  filesOf,
+  saveFeature,
+  subscribe,
+  syncAll
+} from './sync'
 import { listUnsent, outcomeOf } from './unsent'
 
 vi.mock('../services/api/assets', async (original) => ({
@@ -402,5 +410,52 @@ describe('the list of unsent changes', () => {
       ['file', 'Baru', '', 'foto.jpg'],
       ['new', 'Baru', '', undefined]
     ])
+  })
+})
+
+describe('forms', () => {
+  const question = { id: 'q', type: 'text' as const, label: 'Nama', column: 'nama' }
+  const forms = async () => (await db.get<DeploymentMeta>('deployments', 'A'))?.forms
+
+  it('come with the deployment and follow a new version', async () => {
+    server.form('F', 'hidran', [question], 'A')
+    await downloadDeployment('A')
+    expect(await forms()).toMatchObject({ hidran: { id: 'F', version: 1, title: 'F' } })
+    server.form('F', 'hidran', [{ ...question, label: 'Nama aset' }], 'A')
+    const id = await saveFeature('hidran', null, point(107, -6), { nama: 'H3' })
+    await syncAll()
+    expect(await forms()).toMatchObject({
+      hidran: { version: 2, definition: { questions: [{ label: 'Nama aset' }] } }
+    })
+    expect(server.props('hidran', id)).toEqual({ nama: 'H3' })
+  })
+
+  it('are marked when the officer cannot read them, and kept when the server is away', async () => {
+    server.form('F', 'hidran', [question], 'A')
+    await syncAll()
+    server.before = (_, path) => {
+      if (path.includes('/F')) throw new TypeError('network')
+    }
+    await syncAll()
+    expect(await forms()).toMatchObject({ hidran: { version: 1 } })
+    server.before = () => {}
+    server.gone.add('F')
+    expect(await syncAll()).toBe(true)
+    expect(await forms()).toEqual({ hidran: null })
+    delete server.items.get('A')!.config.formBindings
+    await syncAll()
+    expect(await forms()).toEqual({})
+  })
+
+  it('count the files of a question, sent or not', async () => {
+    const file = new Blob(['x'])
+    await attach('hidran', 'h1', file, 'a.jpg', 'q')
+    await syncAll()
+    expect(server.attachments).toMatchObject([{ question: 'q' }])
+    await attach('hidran', 'h1', file, 'b.jpg', 'q')
+    await attach('hidran', 'h1', file, 'c.jpg')
+    expect(await filesOf('hidran', 'h1')).toEqual({ q: 2 })
+    online(false)
+    expect(await filesOf('hidran', 'h1')).toBe('unknown')
   })
 })

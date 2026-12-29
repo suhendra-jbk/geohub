@@ -6,6 +6,7 @@
 
 import type { StyleSpecification } from 'maplibre-gl'
 import type { LayerItem } from '../types/map'
+import type { Definition } from '../forms/model'
 import { tx } from '../i18n'
 
 const DB_NAME = 'geohub-field'
@@ -73,6 +74,14 @@ export interface SavedMapConfig {
   layers: LayerItem[]
 }
 
+/** The published version of a form, as it is on this device. */
+export interface DeployedForm {
+  id: string
+  version: number
+  title: string
+  definition: Definition
+}
+
 /** A field deployment on this device, with a copy of its map. */
 export interface DeploymentMeta {
   id: string
@@ -85,6 +94,11 @@ export interface DeploymentMeta {
   basemapStyle?: { id: string; style: StyleSpecification }
   /** Hosted datasets of the map, by asset id. */
   datasets: Record<string, DatasetState>
+  /**
+   * The forms that replace the generated ones, by dataset. Null: there is one, but the officer
+   * cannot read it. Missing in what an older version downloaded.
+   */
+  forms?: Record<string, DeployedForm | null>
   /** `partial`: an unfinished download. `unavailable`: withdrawn or deleted on the server. */
   status: 'partial' | 'ready' | 'unavailable'
   /** As the server knows it; see `isFavorite` for a choice made offline. */
@@ -127,6 +141,8 @@ export interface PendingBlob {
   id: string
   assetId: string
   featureId: string
+  /** The question of the form it answers. */
+  question?: string
   filename: string
   type: string
   blob: Blob

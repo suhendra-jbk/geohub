@@ -1,4 +1,4 @@
-// Field deployments: assets of type `field` that offer one map to GeoHub Field.
+// Field collections: assets of type `field` that offer one map to GeoHub Field ("deployment" in code).
 import type { AssetShare, PortalAsset } from '../../types/portal'
 import type { LayerItem } from '../../types/map'
 import { fieldLayerMode } from '../../lib/fieldLayers'
@@ -9,7 +9,8 @@ import {
   listPolicies,
   listShares,
   putShare,
-  searchAssets
+  searchAssets,
+  updateAsset
 } from './assets'
 import { ApiError } from './http'
 import { listRelations } from './relations'
@@ -19,11 +20,17 @@ export const deploymentMapId = (a: PortalAsset): string => String(a.config?.mapI
 
 export const fieldUrl = (id: string): string => `${window.location.origin}/field/${id}`
 
+/** The form officers fill in, by dataset. */
+export type FormBindings = Record<string, string>
+export const formBindingsOf = (a: PortalAsset): FormBindings =>
+  (a.config?.formBindings as FormBindings | undefined) ?? {}
+
 export const createDeployment = (
   mapId: string,
   title: string,
   description: string,
-  folder?: string
+  folder?: string,
+  formBindings: FormBindings = {}
 ): Promise<PortalAsset> =>
   createAsset({
     title,
@@ -31,8 +38,39 @@ export const createDeployment = (
     type: 'field',
     folder,
     tags: ['field'],
-    config: { version: 1, mapId }
+    config: {
+      version: 1,
+      mapId,
+      ...(Object.keys(formBindings).length > 0 && { formBindings })
+    }
   })
+
+/** Null goes back to the generated form. Reads the collection first: the config is stored whole. */
+export async function bindForm(id: string, dataset: string, form: string | null) {
+  const now = await fetchAsset(id)
+  const formBindings = { ...formBindingsOf(now) }
+  if (form) formBindings[dataset] = form
+  else delete formBindings[dataset]
+  return updateAsset(id, { config: { ...now.config, formBindings } })
+}
+
+export interface CollectedDataset {
+  id: string
+  title: string
+}
+/** The datasets officers can add to: those of the editable layers and their related tables. */
+export async function collectedDatasets(layers: LayerItem[]): Promise<CollectedDataset[]> {
+  const found = new Map<string, string>()
+  for (const l of layers) {
+    if (!l.fieldEditable || fieldLayerMode(l) !== 'dataset' || found.has(l.assetId!)) continue
+    const relations = await visible(listRelations(l.assetId!))
+    if (!relations) continue // no access: nothing to choose either
+    found.set(l.assetId!, l.name)
+    for (const r of relations)
+      if (r.role === 'parent' && !found.has(r.other.id)) found.set(r.other.id, r.other.title)
+  }
+  return [...found].map(([id, title]) => ({ id, title }))
+}
 
 /** The deployments of a map that the user can see. */
 export async function deploymentsOf(mapId: string): Promise<PortalAsset[]> {
@@ -91,8 +129,8 @@ interface Needed {
   data: boolean
 }
 
-/** The map, its hosted datasets and their related tables, with the access a field officer needs. */
-async function neededAssets(mapId: string): Promise<Needed[]> {
+/** The map, its hosted datasets with their related tables, and the forms, with the access needed. */
+async function neededAssets(mapId: string, forms: FormBindings): Promise<Needed[]> {
   const map = await fetchAsset(mapId)
   const out = new Map<string, Needed>()
   const add = (n: Needed) => {
@@ -109,13 +147,16 @@ async function neededAssets(mapId: string): Promise<Needed[]> {
     for (const r of relations)
       if (r.role === 'parent') add({ id: r.other.id, title: r.other.title, need, data: true })
   }
+  for (const [dataset, id] of Object.entries(forms))
+    if (out.get(dataset)?.need === 'edit')
+      add({ id, title: tx('Formulir', 'Form'), need: 'view', data: false })
   return [...out.values()]
 }
 
 /** Who the deployment is shared with but cannot reach its map or datasets. */
 export async function checkAccess(deployment: PortalAsset): Promise<AccessCheck> {
   const [needed, allShares] = await Promise.all([
-    neededAssets(deploymentMapId(deployment)),
+    neededAssets(deploymentMapId(deployment), formBindingsOf(deployment)),
     listShares(deployment.id)
   ])
   const shares = allShares.filter(live)
