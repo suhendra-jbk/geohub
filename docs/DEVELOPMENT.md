@@ -74,6 +74,7 @@ The E2E tests leave their users, teams and assets behind. Run them against a thr
 
 ```sh
 export API_PORT=38080 DB_PORT=35432 STORAGE_PORT=39000   # free ports, next to the other stacks
+export S3_PUBLIC_ENDPOINT=http://localhost:39000          # else the tests upload to the storage named in .env.local
 docker compose --env-file .env.local -p geohub-e2e up -d --build --wait db storage api
 GEOHUB_E2E_URL=http://127.0.0.1:38080 GEOHUB_E2E_PASSWORD=... cargo test -p geohub-api --test e2e
 docker compose --env-file .env.local -p geohub-e2e down -v                     # removes only the geohub-e2e containers and volumes
