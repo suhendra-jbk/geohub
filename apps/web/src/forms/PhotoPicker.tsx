@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Camera, FileText, Paperclip, X } from 'lucide-react'
-import { tx } from '../../i18n'
+import { tx } from '../i18n'
 
 function Tile({ file, onRemove }: { file: File; onRemove?: () => void }) {
   const [src, setSrc] = useState('')
@@ -30,14 +30,18 @@ function Tile({ file, onRemove }: { file: File; onRemove?: () => void }) {
 
 /** The photos and files that go with a feature once it is saved. */
 export function PhotoPicker({
+  label = tx('Foto / lampiran', 'Photo / attachment'),
   files,
   stored,
-  onChange
+  onChange,
+  children
 }: {
+  label?: ReactNode
   files: File[]
   /** Already queued by an attempt to save that failed halfway: it cannot be taken back here. */
   stored: (file: File) => boolean
   onChange: (files: File[]) => void
+  children?: ReactNode
 }) {
   const add = (
     label: string,
@@ -63,7 +67,7 @@ export function PhotoPicker({
   )
   return (
     <div className="field-photos">
-      <span className="field-label">{tx('Foto / lampiran', 'Photo / attachment')}</span>
+      <span className="field-label">{label}</span>
       {files.length > 0 && (
         <ul>
           {files.map((f, i) => (
@@ -91,6 +95,7 @@ export function PhotoPicker({
           })}
         </small>
       )}
+      {children}
     </div>
   )
 }

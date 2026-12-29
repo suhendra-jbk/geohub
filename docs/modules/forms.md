@@ -1,6 +1,6 @@
 # Forms
 
-Unreleased. The model and the API are done; the Form Builder and the use of forms in GeoHub Field follow. Related: [datasets](datasets.md), [sync and Field](sync-field.md), [relations](relations.md), [access control](access-control.md).
+Unreleased. Forms can be made and published in the Form Builder; their use in GeoHub Field follows. Related: [datasets](datasets.md), [sync and Field](sync-field.md), [relations](relations.md), [access control](access-control.md).
 
 ## Purpose
 
@@ -16,7 +16,38 @@ A form is an asset of type `form`: a layer of questions over **one** dataset. An
 - `text`, `longtext`, `number`, `choice`, `yesno` and `date` fill in one column. `photo` and `signature` are attachments with the question's id. `location` is the geometry. `section` is a heading.
 - Changing a label does not change the column.
 - Choices, ranges and default values are part of the **dataset schema**. A draft carries them only until it is published, so there is one copy.
+- The column of a new choice question is text, whole numbers or decimals; its codes must be of that type.
+- A date question can ask for the time too (`time`). The answer is then text with the offset of the device, `2026-12-28T08:30+07:00`: its first ten characters are the local date, which date fields elsewhere read.
+- A question with a column can have a default value. A date can also start with now or today (`autofill`, by the clock of the device). That is a setting of the form, because the schema only holds fixed values, and it goes before a fixed default.
 - *Required* is a rule of the form. Columns made by a form are optional in the dataset, because a question that is not shown leaves its column empty.
+
+### Form Builder (`/apps/form-builder/:id`)
+
+A new form (*Create → Form*) starts blank, from a template (asset inspection, finding report, handover) or from a dataset:
+
+- **Blank or template:** there is no dataset yet. Publishing for the first time creates it; the dialog shows its name, geometry and fields.
+- **From a dataset:** one question for each field, with its alias, type, description and whether it is required. System fields and keys of relations are left out. If the dataset has related tables, the form is for the main dataset or for one of them. Imported and live datasets are read-only and cannot be chosen.
+
+The layout is that of the [App Builder](app-builder.md): the types of questions at the left, the form on a 390px phone in the middle, and the properties of the selected question at the right. Below 1100px the panels lie over the form, one at a time.
+
+- **Design** shows every question, also conditional ones, and none can be filled in. **Preview** is the form as officers get it, with its conditions and checks, and stores nothing. Both draw the draft with the component GeoHub Field uses.
+- With no question selected, the right panel shows the dataset and what still has to be fixed.
+- A type of question is dragged to its place in the form, or clicked to add it after the selected question.
+- Questions are reordered by dragging them on the phone, with the arrow buttons, or with Alt+↑/↓. Touch screens do not drag; they have the buttons. Ctrl+D duplicates the selected question, Delete removes it, Ctrl+Z undoes.
+- The column of a new question follows its label until it is published or the author types another name.
+- A choice has a **code**, which is stored, and a **label**, which people see. The label follows the code until it is edited. A code the dataset already has is locked, because records use it; its label can still change. Conditions and the default value follow a changed code.
+- Changing the codes of a new question from text to numbers numbers them from 1 and keeps the labels, unless they are numbers already.
+- The type of a question, its column and the geometry are fixed once the dataset has them. Choices and ranges can still change, which needs manage on the dataset.
+- What keeps the form from being published is shown at the question and in the publish dialog. The API checks it again.
+- When somebody else saved the draft meanwhile, saving is refused and the newer draft can be loaded.
+
+### Answers
+
+- **Location:** a form that is filled in on its own, as in the preview, has a small map in the question: tap it, drag the pin, or use GPS. In GeoHub Field the point is set on the map of Field. Lines and polygons can only be drawn there.
+- A condition on a date with a time compares the day.
+- The answer of a question that is not shown counts as empty for the conditions of others, and is not asked for.
+- No answer is *not equal* to any value, and *equal* to none.
+- A signature is one PNG with dark ink on white, so it can be read in the dark theme and in print.
 
 ### Draft and published versions (`routes::forms`)
 
@@ -24,6 +55,7 @@ A form is an asset of type `form`: a layer of questions over **one** dataset. An
 - Saving a draft sends the revision it was based on. An older one is a conflict.
 - **Publishing** is one transaction. The first time, a form without a dataset gets a new private dataset: spatial with a location question, else a table. After that, new questions add columns through the schema editor's code (`schema::apply`). A failure leaves nothing behind, and sending the same revision again returns the version it became.
 - Publishing is refused when, among others:
+  - a code or a default value does not fit the type, choices or range of its column;
   - conditions depend on each other in a circle;
   - the dataset requires a column that no question fills in and that has no default value;
   - a question for a required column is optional or has a condition;
@@ -82,6 +114,8 @@ A form is never public: GeoHub Field needs a sign-in.
 ## Tests
 
 - `apps/api/src/forms.rs`: the rules of the questions.
+- `apps/web/src/forms/*.test.ts`: conditions, checks, columns, templates and what blocks publishing.
+- `apps/web/src/pages/field/FeatureForm.test.tsx`: the form made from a schema, which is drawn by the same component.
 - `apps/api/tests/e2e.rs`: `form_publishing`, `form_and_its_dataset`, `form_bindings` and `form_publish_is_one_transaction` (inside `file_export_access`).
 
 ## Code
@@ -89,3 +123,5 @@ A form is never public: GeoHub Field needs a sign-in.
 - `apps/api/migrations/0017_forms.sql`
 - `apps/api/src/forms.rs`, `apps/api/src/routes/forms.rs`
 - `apps/api/src/routes/assets.rs` (`check_field_config`)
+- `apps/web/src/forms/`: `model.ts` (conditions and checks), `draft.ts` (editing), `templates.ts`, `Questions.tsx` (draws every form), `LocationField.tsx` and `PlaceMap.tsx` (the map in the form)
+- `apps/web/src/pages/forms/`: the new-form page and the Form Builder

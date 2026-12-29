@@ -36,6 +36,7 @@ import {
   type FeatureEdit
 } from '../../lib/featureEdits'
 import { effectiveAccess, fetchAsset } from '../../services/api'
+import { fromLocalInput, hasTime, toLocalInput } from '../../lib/dateTime'
 import { tx } from '../../i18n'
 import { confirmDialog } from '../dialogs'
 import '../../styles/edit-panel.css'
@@ -746,9 +747,10 @@ function FieldInput({
       <input
         id={id}
         className="lp-input"
-        type="date"
-        value={str.slice(0, 10)}
-        onChange={(e) => onChange(e.target.value)}
+        // A time that is there already stays, instead of being cut off by a change of the date.
+        type={hasTime(str) ? 'datetime-local' : 'date'}
+        value={hasTime(str) ? toLocalInput(str) : str.slice(0, 10)}
+        onChange={(e) => onChange(hasTime(str) ? fromLocalInput(e.target.value) : e.target.value)}
       />
     )
   } else {

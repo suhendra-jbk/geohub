@@ -439,6 +439,10 @@ export function CataloguePage() {
                       <AssetTypeIcon type="app" size={16} />{' '}
                       {tx('Aplikasi (App Builder)', 'App (App Builder)')}
                     </button>
+                    <button onClick={() => go('/catalogue/asset/add-form')}>
+                      <AssetTypeIcon type="form" size={16} />{' '}
+                      {tx('Formulir (Form Builder)', 'Form (Form Builder)')}
+                    </button>
                     <div className="menu-label">{tx('Dataset baru', 'New dataset')}</div>
                     <button onClick={() => go('/catalogue/asset/add-vector')}>
                       <AssetTypeIcon type="dataset" size={16} />{' '}

@@ -851,6 +851,9 @@ a.field-round {
   font-family: inherit;
   line-height: 1.45;
 }
+.field-form > label textarea[rows='3'] {
+  min-height: 92px;
+}
 .field-form :is(input, textarea):focus {
   outline: none;
   border-color: var(--accent);
@@ -870,7 +873,10 @@ a.field-round {
   z-index: 1;
   top: 0;
 }
-.field-form .bad :is(input, select, textarea),
+/* As specific as the rule that gives an input its border, or that one would win. */
+.field-form
+  > label.bad:not(.field-search)
+  :is(input:not([type='checkbox']), select, textarea):not(:focus),
 .field-form .bad.field-choice > div > label {
   border-color: var(--danger);
 }
@@ -1002,6 +1008,97 @@ a.field-round {
   font-size: var(--text-md);
   font-weight: 600;
   cursor: pointer;
+}
+/* ---- parts of a form that are not one input */
+.field-section {
+  margin: var(--space-5) 0 var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.field-section:first-child {
+  margin-top: var(--space-2);
+}
+.field-section h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+.field-section p {
+  margin: var(--space-1) 0 0;
+}
+.field-block {
+  display: grid;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-4);
+}
+/* ---- a location, where the form is filled in without the map of Field */
+.field-place {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.field-block.bad .field-place {
+  border-color: var(--danger);
+}
+.field-place-map {
+  height: 220px;
+  background: var(--bg-subtle);
+}
+.field-place .maplibregl-ctrl-attrib {
+  background: var(--map-control-bg);
+  color: var(--text-2);
+}
+.field-place .maplibregl-ctrl-attrib a {
+  color: var(--text-2);
+}
+[data-theme='dark'] .field-place .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+.field-place > p {
+  margin: 0;
+  padding: var(--space-3);
+}
+.field-place-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-1-5) var(--space-1-5) var(--space-3);
+}
+.field-place-foot > span {
+  flex: 1;
+  min-width: 0;
+}
+.field-place-foot > button {
+  flex: none;
+  height: 44px;
+}
+/* ---- a signature: white paper in both themes */
+.field-signature :is(canvas, img) {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 2;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
+.field-signature img {
+  object-fit: contain;
+  cursor: default;
+}
+.field-signature-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1-5);
+}
+.field-signature-foot .field-btn {
+  height: 44px;
+}
+.bad :is(.field-signature canvas, .field-photo-add) {
+  border-color: var(--danger);
 }
 .field-switch {
   appearance: none;

@@ -58,6 +58,23 @@ pub enum Op {
     Empty,
 }
 
+/// What a date question starts with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Autofill {
+    Now,
+    Today,
+}
+
+/// The type of the column of a new choice question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CodeType {
+    Text,
+    Integer,
+    Decimal,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Condition {
     pub question: String,
@@ -102,11 +119,19 @@ pub struct Question {
     pub column: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_if: Option<ShowIf>,
+    /// A date question that asks for the time too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub time: bool,
+    /// Filled in when the form opens. Kept in the form: the schema only holds fixed defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autofill: Option<Autofill>,
 
     // ---- only in a draft: settings that publishing moves to the dataset
     /// A new number column: whole numbers only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integer: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_type: Option<CodeType>,
     #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
     pub domain: Option<Option<Domain>>,
     #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
@@ -213,6 +238,9 @@ pub fn plan(d: &Definition, target: Option<&Target>, before: Option<&Definition>
         if was.get(q.id.as_str()).is_some_and(|w| !w.kind.same_answers(q.kind)) {
             return q.refuse("the type of a published question cannot change; add a new question");
         }
+        if q.kind != Kind::Date && (q.time || q.autofill.is_some()) {
+            return q.refuse("only a date question can have a time or fill in the date");
+        }
         check_conditions(q, &by_id)?;
     }
     if let Some(circle) = cycle(d) {
@@ -308,6 +336,8 @@ fn plan_columns(d: &Definition, current: &[FieldDef], was: &HashMap<&str, &Quest
                 Kind::Number => "decimal",
                 Kind::YesNo => "boolean",
                 Kind::Date => "date",
+                Kind::Choice if q.data_type == Some(CodeType::Integer) => "integer",
+                Kind::Choice if q.data_type == Some(CodeType::Decimal) => "decimal",
                 _ => "text",
             }
             .into(),
@@ -343,7 +373,44 @@ fn check_type(q: &Question, f: &FieldDef) -> Result<()> {
     if !fits {
         return q.refuse(format!("the column {:?} has the type {}", f.name, f.data_type));
     }
+    // What the dataset already had is not judged here, only what this form sets.
+    if let (Some(_), Some(Domain::Coded { values })) = (&q.domain, &f.domain) {
+        if let Some(v) = values.iter().find(|v| !is_of_type(&v.code, &f.data_type)) {
+            return q.refuse(format!("the code {} is not of the type {}", v.code, f.data_type));
+        }
+    }
+    let default = f.default_value.as_ref().filter(|v| !v.is_null());
+    if let (Some(v), true) = (default, q.domain.is_some() || q.default_value.is_some()) {
+        let allowed = match &f.domain {
+            Some(Domain::Coded { values }) => values.iter().any(|c| same_value(&c.code, v)),
+            Some(Domain::Range { min, max }) => number(v).is_some_and(|n| min.is_none_or(|m| n >= m) && max.is_none_or(|m| n <= m)),
+            None => true,
+        };
+        if !allowed || !is_of_type(v, &f.data_type) {
+            return q.refuse(format!("the default value {v} is not a valid answer"));
+        }
+    }
     Ok(())
+}
+
+/// The schema editor may have stored a number as text.
+fn number(v: &Value) -> Option<f64> {
+    v.as_f64().or_else(|| v.as_str()?.trim().parse().ok()).filter(|n: &f64| n.is_finite())
+}
+
+fn same_value(a: &Value, b: &Value) -> bool {
+    a == b || matches!((a.as_f64(), b.as_f64()), (Some(x), Some(y)) if x == y)
+}
+
+fn is_of_type(v: &Value, data_type: &str) -> bool {
+    match data_type {
+        "integer" => number(v).is_some_and(|n| n.fract() == 0.0),
+        "decimal" => number(v).is_some(),
+        "boolean" => v.is_boolean(),
+        // A date, with or without a time.
+        "date" => v.as_str().and_then(|s| s.get(..10)).is_some_and(|s| s.parse::<chrono::NaiveDate>().is_ok()),
+        _ => true,
+    }
 }
 
 /// The definition as it is published: what the dataset schema holds is left out.
@@ -351,6 +418,7 @@ pub fn published(d: &Definition) -> Definition {
     let mut out = d.clone();
     for q in &mut out.questions {
         q.integer = None;
+        q.data_type = None;
         q.domain = None;
         q.default_value = None;
         q.geometry = None;
@@ -444,6 +512,56 @@ mod tests {
         assert_eq!(serde_json::to_value(&same).unwrap(), serde_json::to_value(&have).unwrap());
         let cleared = plan(&q(json!({ "domain": null, "defaultValue": null })), Some(&t), None, &none()).unwrap();
         assert!(cleared[0].domain.is_none() && cleared[0].default_value.is_none());
+    }
+
+    #[test]
+    fn choices_can_be_numbers() {
+        let run = |data_type: &str, codes: Value, default: Value| {
+            let values: Vec<_> = codes.as_array().unwrap().iter().map(|c| json!({ "code": c, "label": "x" })).collect();
+            plan(
+                &form(json!([{ "id": "a", "type": "choice", "label": "Kelas", "column": "kelas", "dataType": data_type,
+                    "domain": { "type": "coded", "values": values }, "defaultValue": default }])),
+                None,
+                None,
+                &none(),
+            )
+        };
+        assert_eq!(run("integer", json!([1, 2]), json!(2)).unwrap()[0].data_type, "integer");
+        assert_eq!(run("decimal", json!([0.5, 1]), json!(null)).unwrap()[0].data_type, "decimal");
+        assert_eq!(run("text", json!(["1", "2"]), json!("1")).unwrap()[0].data_type, "text");
+        assert!(why(run("integer", json!([1, 2.5]), json!(null))).contains("code 2.5"));
+        assert!(why(run("decimal", json!([1, "baik"]), json!(null))).contains("not of the type"));
+        assert!(why(run("integer", json!([1, 2]), json!(3))).contains("default value 3"));
+    }
+
+    #[test]
+    fn dates_with_a_time_and_a_start_value() {
+        let q = |extra: Value| {
+            let mut q = json!({ "id": "a", "type": "date", "label": "Waktu", "column": "waktu" });
+            q.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            form(json!([q]))
+        };
+        let run = |extra: Value| plan(&q(extra), None, None, &none());
+        let d = q(json!({ "time": true, "autofill": "now" }));
+        let f = plan(&d, None, None, &none()).unwrap();
+        assert!(f[0].data_type == "date" && f[0].default_value.is_none());
+        let p = serde_json::to_value(published(&d)).unwrap();
+        assert_eq!((&p["questions"][0]["time"], &p["questions"][0]["autofill"]), (&json!(true), &json!("now")));
+        assert!(run(json!({ "defaultValue": "2026-12-28T08:00+07:00" })).is_ok());
+        assert!(why(run(json!({ "defaultValue": "now" }))).contains("not a valid answer"));
+        let mut other = text("a", "a");
+        other["time"] = json!(true);
+        assert!(why(plan(&form(json!([other])), None, None, &none())).contains("only a date question"));
+    }
+
+    #[test]
+    fn a_default_must_be_in_the_range() {
+        let run = |v: Value| {
+            let q = json!({ "id": "a", "type": "number", "label": "N", "column": "n", "domain": { "type": "range", "min": 1, "max": 5 }, "defaultValue": v });
+            plan(&form(json!([q])), None, None, &none())
+        };
+        assert!(run(json!(5)).is_ok());
+        assert!(why(run(json!(6))).contains("default value 6"));
     }
 
     #[test]

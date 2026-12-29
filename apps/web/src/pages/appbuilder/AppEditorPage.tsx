@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -37,77 +37,18 @@ import '../../styles/appbuilder.css'
 import { tx } from '../../i18n'
 import { confirmDialog } from '../../components/dialogs'
 import { Loading } from '../../components/ui/Loading'
+import { useHistory } from '../../lib/useHistory'
+import { useMedia } from '../../lib/useMedia'
 
 type Device = 'desktop' | 'tablet' | 'phone'
 const DEVICE_WIDTH: Record<Device, number | null> = { desktop: null, tablet: 900, phone: 390 }
-
-function useMedia(query: string) {
-  const [on, setOn] = useState(() => matchMedia(query).matches)
-  useEffect(() => {
-    const m = matchMedia(query)
-    const update = () => setOn(m.matches)
-    update()
-    m.addEventListener('change', update)
-    return () => m.removeEventListener('change', update)
-  }, [query])
-  return on
-}
-
-function useHistory(initial: AppConfig | null) {
-  const [state, setState] = useState<{
-    past: AppConfig[]
-    now: AppConfig | null
-    future: AppConfig[]
-  }>({ past: [], now: initial, future: [] })
-  const lastMerge = useRef(0)
-  // push: new undo step; merge: rapid edits (typing) coalesce into one step;
-  // replace: follow-up changes (grid compaction) amend the current step.
-  const set = useCallback(
-    (fn: (c: AppConfig) => AppConfig, mode: boolean | 'push' | 'merge' | 'replace' = 'push') => {
-      const merge = mode === true || mode === 'merge'
-      const t = Date.now()
-      const coalesce = mode === 'replace' || (merge && t - lastMerge.current < 1000)
-      lastMerge.current = merge ? t : 0
-      setState((s) => {
-        if (!s.now) return s
-        const next = fn(s.now)
-        if (next === s.now) return s
-        return { past: coalesce ? s.past : [...s.past.slice(-60), s.now], now: next, future: [] }
-      })
-    },
-    []
-  )
-  return {
-    now: state.now,
-    set,
-    reset: (c: AppConfig) => setState({ past: [], now: c, future: [] }),
-    undo: () =>
-      setState((s) =>
-        s.past.length && s.now
-          ? {
-              past: s.past.slice(0, -1),
-              now: s.past[s.past.length - 1],
-              future: [s.now, ...s.future]
-            }
-          : s
-      ),
-    redo: () =>
-      setState((s) =>
-        s.future.length && s.now
-          ? { past: [...s.past, s.now], now: s.future[0], future: s.future.slice(1) }
-          : s
-      ),
-    canUndo: state.past.length > 0,
-    canRedo: state.future.length > 0
-  }
-}
 
 export function AppEditorPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const [asset, setAsset] = useState<PortalAsset | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const h = useHistory(null)
+  const h = useHistory<AppConfig>(null)
   const app = h.now
   const [saved, setSaved] = useState<string>('')
   const [selected, setSelected] = useState<string | null>(null)

@@ -90,6 +90,7 @@ import { SchemaEditor } from '../../components/SchemaEditor'
 import { ExportDialog } from '../../components/ExportDialog'
 import { FilePanel, PoliciesPanel, SharingPanel, errMsg } from '../../components/asset/AssetPanels'
 import { FieldDeploymentPanel } from '../../components/asset/FieldDeploymentPanel'
+import { FormPanel } from '../../components/asset/FormPanel'
 import { FieldAccessCheck } from '../../components/asset/FieldAccessCheck'
 import { FeatureHistoryPanel } from '../../components/asset/FeatureHistoryPanel'
 import { ConflictsPanel } from '../../components/asset/ConflictsPanel'
@@ -303,7 +304,7 @@ export function AssetDetailsPage() {
           </p>
         </div>
         <div className="ad-hero-actions">
-          <PrimaryAction asset={asset} />
+          <PrimaryAction asset={asset} canEdit={canEdit} />
           {user && isData(asset) && (
             <button className="gh-btn ghost" onClick={() => setExporting(true)}>
               <FileDown size={15} strokeWidth={1.75} /> {tx('Ekspor', 'Export')}
@@ -354,7 +355,7 @@ export function AssetDetailsPage() {
   )
 }
 
-function PrimaryAction({ asset }: { asset: PortalAsset }) {
+function PrimaryAction({ asset, canEdit }: { asset: PortalAsset; canEdit: boolean }) {
   const navigate = useNavigate()
   if (asset.type === 'map')
     return (
@@ -368,6 +369,12 @@ function PrimaryAction({ asset }: { asset: PortalAsset }) {
         <ExternalLink size={15} strokeWidth={1.75} /> {tx('Buka aplikasi', 'Open app')}
       </button>
     )
+  if (asset.type === 'form')
+    return canEdit ? (
+      <button className="gh-btn" onClick={() => navigate('/apps/form-builder/' + asset.id)}>
+        <Pencil size={15} strokeWidth={1.75} /> {tx('Buka di Form Builder', 'Open in Form Builder')}
+      </button>
+    ) : null
   if (asset.type === 'field')
     return (
       <button className="gh-btn" onClick={() => navigate('/field/' + asset.id)}>
@@ -585,6 +592,8 @@ function Overview({
         </section>
 
         {asset.type === 'field' && <FieldDeploymentPanel asset={asset} />}
+
+        {asset.type === 'form' && <FormPanel asset={asset} />}
 
         {asset.type === 'raster' && (
           <RasterPanel asset={asset} canEdit={canEdit} onChanged={onChanged} />
