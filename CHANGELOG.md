@@ -4,6 +4,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-29
+
 ### Added
 - Spatial analysis: buffer in metres, summary per area (number of features, length, area, and statistics of number fields), clip, intersect, dissolve by a field, and attributes joined by location. The result is a new private dataset. Start it from *Create → From an analysis* in the Catalogue or from the map tools of Map Studio.
 - API: `POST /api/analyses` and `GET /api/analyses/{id}`.
@@ -331,7 +333,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - App Builder with templates and 21 widgets.
 - Light and dark themes.
 
-[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/suhendra0812/geohub/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/suhendra0812/geohub/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/suhendra0812/geohub/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/suhendra0812/geohub/compare/v0.16.0...v0.17.0

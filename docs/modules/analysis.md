@@ -1,6 +1,6 @@
 # Spatial analysis
 
-Computes a new dataset from one or two existing ones.
+Since 0.20.0. Computes a new dataset from one or two existing ones.
 
 ## How it works
 
