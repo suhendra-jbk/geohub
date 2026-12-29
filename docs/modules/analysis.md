@@ -8,13 +8,14 @@ Since 0.20.0. Computes a new dataset from one or two existing ones.
 
 | Tool | Input | Result |
 |---|---|---|
-| `buffer` | A dataset of points, lines or polygons, and a distance up to 100 km | One polygon per feature with its attributes. *Merge areas that overlap* gives one polygon per group of touching areas instead, with the number of features in it |
+| `buffer` | A dataset of points, lines or polygons, and a distance up to 100 km | One polygon per feature with its attributes, the distance and the area. *Merge areas that overlap* gives one polygon per group of touching areas instead, with the number of features in it |
 | `summarize` | A polygon dataset (the areas) and any dataset with one geometry type | The areas with their attributes, plus the number of features in each. Lines add their length and polygons their area inside the area. Up to 10 statistics (sum, average, minimum, maximum) of number fields |
-| `clip` | Any dataset, and a polygon dataset (the areas) | The part of each feature inside the areas, with its attributes. The areas count as one: nothing is cut between them |
-| `intersect` | Any dataset, and a polygon dataset | A piece for each feature and area that overlap, with the attributes of both |
-| `dissolve` | One dataset, and a field or none | One feature for each value of the field, or one for everything, with the number of features and up to 10 statistics. Lines that meet end to end become one |
+| `clip` | Any dataset, and a polygon dataset (the areas) | The part of each feature inside the areas, with its attributes and the length or area of the part. The areas count as one: nothing is cut between them |
+| `intersect` | Any dataset, and a polygon dataset | A piece for each feature and area that overlap, with the attributes of both and the length or area of the piece |
+| `dissolve` | One dataset, and a field or none | One feature for each value of the field, or one for everything, with the number of features, the length or area, and up to 10 statistics. Lines that meet end to end become one |
 | `join` | The dataset to complete, and the one with the attributes | Every feature of the first with the attributes of one feature of the second: of those it meets (with `jumlah`, how many), or the nearest within a distance (with `jarak_m`) |
 
+- Every result has the fields of its source, and of both when there are two. Where features are merged (`dissolve`, and `buffer` with merged areas), a field is filled in when all of them have the same value and empty when they differ. A group of one feature keeps all its attributes.
 - Distances, lengths and areas are in metres on the ellipsoid (PostGIS `geography`), wherever the data is.
 - A feature that crosses several areas counts in each. Its length or area is only the part inside, but its field values count in full in each. A line or polygon that only touches the edge does not count; a point on the edge of two areas counts in both.
 - *Join* takes, of several matches, the one with the largest part of the feature inside; for points the first one stored. Areas that only touch are no match. A feature without a match stays, without the extra attributes.

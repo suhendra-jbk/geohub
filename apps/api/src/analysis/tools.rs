@@ -141,6 +141,8 @@ struct Query<'a> {
     old: Vec<String>,
     new: Vec<String>,
     distance: Option<f64>,
+    /// The function that measures a result, and the place of its field in `new`.
+    size: Option<(&'static str, usize)>,
 }
 
 impl Query<'_> {
@@ -163,9 +165,14 @@ impl Query<'_> {
         let sql = format!(
             "WITH added AS (
                 INSERT INTO features (asset_id, geom, props, created_by, updated_by)
-                SELECT $1, {geom}, r.p, $2, $2 FROM (SELECT * FROM ({select}) q OFFSET 0) r WHERE NOT ST_IsEmpty(r.g) LIMIT {limit}
+                SELECT $1, {geom}, {props}, $2, $2 FROM (SELECT * FROM ({select}) q OFFSET 0) r WHERE NOT ST_IsEmpty(r.g) LIMIT {limit}
                 RETURNING 1)
              SELECT count(*) FROM added",
+            props = match self.size {
+                Some((measure, at)) =>
+                    format!("r.p || jsonb_build_object(($6::text[])[{at}], round({measure}(r.g::geography)::numeric, 2))"),
+                None => "r.p".into(),
+            },
             select = select(&parts),
             limit = self.max + 1
         );
@@ -234,6 +241,17 @@ impl Fields {
         self.add("jumlah".into(), "Jumlah fitur".into(), "integer")
     }
 
+    /// Adds the field for the area or length of a result; a point has none.
+    fn size(&mut self, family: Family, new: &mut Vec<String>) -> Option<(&'static str, usize)> {
+        let (measure, name, alias) = match family {
+            Family::Point => return None,
+            Family::Line => ("ST_Length", "panjang_m", "Panjang (m)"),
+            Family::Polygon => ("ST_Area", "luas_m2", "Luas (m²)"),
+        };
+        new.push(self.add(name.into(), alias.into(), "decimal"));
+        Some((measure, new.len()))
+    }
+
     /// Adds the fields of `input` and returns their names there and here.
     fn adopt(&mut self, input: &Input) -> (Vec<String>, Vec<String>) {
         input.new_fields().into_iter().map(|f| (f.name.clone(), self.push(f))).unzip()
@@ -267,6 +285,29 @@ const MEETING: &str = "FROM analysis_second s WHERE s.geom && f.geom AND ST_Inte
 const ADOPTED: &str = "(SELECT COALESCE(jsonb_object_agg(m.n, s.props -> m.o), '{}'::jsonb)
                           FROM unnest($5::text[], $6::text[]) m(o, n) WHERE s.props ? m.o)";
 
+/// One feature for each `k` of `rows` (`g`, `props`, `k`, and `p`, the properties to copy). It
+/// keeps the properties that all its features have the same, so a group of one keeps them all.
+/// The halves meet in a GROUP BY: PostgreSQL cannot estimate the groups and would pick a nested
+/// loop for a join, which takes minutes for thousands of groups.
+fn merged(rows: &str, union: &str, parts: &str) -> String {
+    format!(
+        "WITH i AS MATERIALIZED (SELECT q.*, count(*) OVER (PARTITION BY q.k) AS n FROM ({rows}) q),
+              u AS (SELECT i.k, {union} AS g, jsonb_build_object({parts}) AS p FROM i GROUP BY i.k),
+              same AS (
+                SELECT e.k, jsonb_object_agg(e.key, e.v::jsonb) AS p
+                  FROM (SELECT i.k, j.key, min(j.value::text COLLATE \"C\") AS v
+                          FROM i CROSS JOIN LATERAL jsonb_each(i.p) j
+                         GROUP BY i.k, j.key
+                        HAVING count(*) = min(i.n) AND min(j.value::text COLLATE \"C\") = max(j.value::text COLLATE \"C\")) e
+                 GROUP BY e.k)
+         SELECT (array_agg(x.g) FILTER (WHERE x.g IS NOT NULL))[1] AS g,
+                COALESCE((array_agg(x.p) FILTER (WHERE x.g IS NULL))[1], '{{}}'::jsonb)
+                    || (array_agg(x.p) FILTER (WHERE x.g IS NOT NULL))[1] AS p
+           FROM (SELECT u.k, u.g, u.p FROM u UNION ALL SELECT same.k, NULL, same.p FROM same) x
+          GROUP BY x.k"
+    )
+}
+
 /// Runs `tool` in `tx`: inserts the result as the features of `dataset` (an asset that exists
 /// already) and returns its fields and the number of features.
 pub(super) async fn run(
@@ -285,7 +326,7 @@ pub(super) async fn run(
     if let Some(s) = &s {
         load_second(tx, p, s).await?;
     }
-    let query = |old: Vec<String>, new: Vec<String>, distance: Option<f64>| Query {
+    let query = |old: Vec<String>, new: Vec<String>, distance: Option<f64>, size: Option<(&'static str, usize)>| Query {
         p,
         dataset,
         max: state.config.import_max_rows,
@@ -293,32 +334,33 @@ pub(super) async fn run(
         old,
         new,
         distance,
+        size,
     };
     let second = || s.as_ref().ok_or_else(|| AppError::internal("analysis without its second input"));
 
     let (shape, fields, n) = match tool {
         Tool::Buffer { distance_m, dissolve, .. } => {
             let area = "ST_Buffer(f.geom::geography, $7)::geometry";
-            let (mut fields, mut new) = (Fields::default(), vec![]);
+            let (mut fields, mut new) = (Fields::new(f.input.new_fields()), vec![]);
+            new.push(fields.add("jarak_m".into(), "Jarak buffer (m)".into(), "decimal"));
+            let mut parts = "($6::text[])[1], $7".to_string();
             if *dissolve {
                 new.push(fields.count());
-            } else {
-                fields = Fields::new(f.input.new_fields());
+                parts.push_str(", ($6::text[])[2], count(*)");
             }
-            let q = query(vec![], new, Some(*distance_m));
-            let n = q
+            let size = fields.size(Family::Polygon, &mut new);
+            let n = query(vec![], new, Some(*distance_m), size)
                 .store(tx, true, |t| {
                     if *dissolve {
-                        // A cluster is a set of areas that touch: one feature each, with how many went in.
-                        format!(
-                            "SELECT ST_Union(c.g) AS g, jsonb_build_object(($6::text[])[1], count(*)) AS p
-                               FROM (SELECT b.g, ST_ClusterDBSCAN(b.g, 0, 1) OVER () AS k
-                                       FROM (SELECT {area} AS g FROM {}) b) c
-                              GROUP BY c.k",
-                            t.f
-                        )
+                        // A cluster is a set of areas that touch.
+                        let rows = format!(
+                            "SELECT b.*, ST_ClusterDBSCAN(b.g, 0, 1) OVER () AS k
+                               FROM (SELECT {area} AS g, f.props, {} AS p FROM {}) b",
+                            t.props, t.f
+                        );
+                        merged(&rows, "ST_Union(i.g)", &parts)
                     } else {
-                        format!("SELECT {area} AS g, {} AS p FROM {}", t.props, t.f)
+                        format!("SELECT {area} AS g, {} || jsonb_build_object({parts}) AS p FROM {}", t.props, t.f)
                     }
                 })
                 .await?;
@@ -345,7 +387,7 @@ pub(super) async fn run(
             }
             fields.stats(stats, &inputs[1], &mut new, &mut parts);
             let old = stats.iter().map(|s| s.field.clone()).collect();
-            let n = query(old, new, None)
+            let n = query(old, new, None, None)
                 .store(tx, true, |t| {
                     format!(
                         "SELECT f.geom AS g, {props} || (
@@ -364,7 +406,9 @@ pub(super) async fn run(
 
         Tool::Clip { .. } => {
             second()?.must_be_polygons()?;
-            let n = query(vec![], vec![], None)
+            let (mut fields, mut new) = (Fields::new(f.input.new_fields()), vec![]);
+            let size = fields.size(f.shape.family, &mut new);
+            let n = query(vec![], new, None, size)
                 .store(tx, f.shape.is_multi(), |t| {
                     // A single point is inside or not; there is nothing to cut.
                     format!(
@@ -378,14 +422,15 @@ pub(super) async fn run(
                     )
                 })
                 .await?;
-            (f.shape, Fields::new(f.input.new_fields()), n)
+            (f.shape, fields, n)
         }
 
         Tool::Intersect { .. } => {
             second()?.must_be_polygons()?;
             let mut fields = Fields::new(f.input.new_fields());
-            let (old, new) = fields.adopt(&inputs[1]);
-            let n = query(old, new, None)
+            let (old, mut new) = fields.adopt(&inputs[1]);
+            let size = fields.size(f.shape.family, &mut new);
+            let n = query(old, new, None, size)
                 .store(tx, f.shape.is_multi(), |t| {
                     format!(
                         "SELECT x.g, {props} || x.j AS p
@@ -403,33 +448,24 @@ pub(super) async fn run(
         }
 
         Tool::Dissolve { field, stats, .. } => {
-            let mut fields = Fields::default();
-            let (mut old, mut new): (Vec<String>, Vec<String>) = (stats.iter().map(|s| s.field.clone()).collect(), vec![]);
-            let mut parts = vec![];
+            let mut fields = Fields::new(f.input.new_fields());
+            let mut old: Vec<String> = stats.iter().map(|s| s.field.clone()).collect();
+            let mut new = vec![fields.count()];
+            let mut parts = vec!["($6::text[])[1], count(*)".to_string()];
             let mut key = "'null'::jsonb".to_string();
             if let Some(name) = field {
-                // Checked by `load_inputs`.
-                let def = f.input.new_fields().into_iter().find(|d| &d.name == name).ok_or(AppError::NotFound)?;
-                new.push(fields.push(def));
-                parts.push("($6::text[])[1], i.k".to_string());
                 old.push(name.clone());
                 key = format!("COALESCE(f.props -> ($5::text[])[{}], 'null'::jsonb)", old.len());
             }
-            new.push(fields.count());
-            parts.push(format!("($6::text[])[{}], count(*)", new.len()));
             fields.stats(stats, &inputs[0], &mut new, &mut parts);
+            let size = fields.size(f.shape.family, &mut new);
             let union = format!("ST_CollectionExtract(ST_Union(i.g), {})", f.shape.extract());
             // Lines that meet end to end become one.
             let union = if f.shape.family == Family::Line { format!("ST_LineMerge({union})") } else { union };
-            let n = query(old, new, None)
+            let n = query(old, new, None, size)
                 .store(tx, true, |t| {
-                    format!(
-                        "SELECT {union} AS g, jsonb_build_object({parts}) AS p
-                           FROM (SELECT {geom} AS g, f.props, {key} AS k FROM {f}) i GROUP BY i.k",
-                        parts = parts.join(", "),
-                        geom = valid("f.geom"),
-                        f = t.f
-                    )
+                    let rows = format!("SELECT f.v AS g, f.props, {} AS p, {key} AS k FROM {}", t.props, t.f);
+                    merged(&rows, &union, &parts.join(", "))
                 })
                 .await?;
             (Shape { multi: true, ..f.shape }, fields, n)
@@ -452,7 +488,7 @@ pub(super) async fn run(
                 (Family::Line, Family::Polygon) | (Family::Polygon, Family::Line) => Some(format!("ST_Length({inside})")),
                 _ => None,
             };
-            let n = query(old, new, *distance_m)
+            let n = query(old, new, *distance_m, None)
                 .store(tx, f.shape.is_multi(), |t| {
                     let found = if distance_m.is_some() {
                         // The nearest on the flat map bounds the search; the nearest in metres can be
