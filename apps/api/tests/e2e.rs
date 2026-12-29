@@ -3694,3 +3694,165 @@ async fn form_publish_is_one_transaction(c: &HistoryCtx, db: &sqlx::PgPool) {
     delete_asset(&c.admin, f["dataset_id"].as_str().unwrap()).await;
     delete_asset(&c.admin, &form).await;
 }
+
+// ======================================================================== spatial analysis
+
+/// Runs an analysis and returns its row once it is `ok` or `error`.
+async fn analyse(api: &Api, body: Value) -> Value {
+    let (s, r) = api.post("/api/analyses", body).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{r}");
+    let id = uid(&r);
+    for _ in 0..300 {
+        let (s, r) = api.get(&format!("/api/analyses/{id}")).await;
+        assert_eq!(s, StatusCode::OK, "{r}");
+        if r["status"] == "ok" || r["status"] == "error" {
+            return r;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    panic!("analysis {id} did not finish");
+}
+
+/// The features of a finished analysis, by their `nama`.
+async fn analysed(api: &Api, r: &Value) -> Vec<Value> {
+    assert_eq!(r["status"], "ok", "{r}");
+    let ds = r["result"]["dataset_id"].as_str().unwrap();
+    let (s, fc) = api.get(&format!("/api/assets/{ds}/features")).await;
+    assert_eq!(s, StatusCode::OK, "{fc}");
+    let mut fs = fc["features"].as_array().unwrap().clone();
+    fs.sort_by_key(|f| f["properties"]["nama"].as_str().unwrap_or_default().to_string());
+    fs
+}
+
+#[tokio::test]
+async fn analysis_reads_what_the_caller_may_read() {
+    let Some(c) = history_ctx().await else { return };
+    let (admin, worker, run) = (&c.admin, &c.worker, &c.run);
+    let feature = |t: &str, coords: Value, props: Value| json!({ "type": "Feature", "geometry": { "type": t, "coordinates": coords }, "properties": props });
+    let square = |x: f64| json!([[[x, 0.0], [x + 0.01, 0.0], [x + 0.01, 0.01], [x, 0.01], [x, 0.0]]]);
+    let schema =
+        |fields: &[(&str, &str)]| -> Value { fields.iter().map(|(n, t)| json!({ "name": n, "dataType": t, "nullable": true })).collect() };
+    let make = async |title: &str, geometry: &str, fields: Value, features: Vec<Value>| -> String {
+        let config = json!({ "kind": "vector", "geometry_type": geometry, "schema": fields,
+                             "data": { "type": "FeatureCollection", "features": features } });
+        let body = json!({ "title": format!("{title} {run}"), "type": "dataset", "access": "private", "tags": [], "config": config });
+        let (s, r) = admin.post("/api/assets", body).await;
+        assert_eq!(s, StatusCode::OK, "{r}");
+        uid(&r)
+    };
+    // Block A holds two lamps and block B one; a fourth lamp is outside both. `jumlah` is taken.
+    let blocks = make(
+        "Blok",
+        "Polygon",
+        schema(&[("nama", "text"), ("jumlah", "integer")]),
+        vec![
+            feature("Polygon", square(107.0), json!({ "nama": "A", "jumlah": 7 })),
+            feature("Polygon", square(107.02), json!({ "nama": "B", "jumlah": 8 })),
+            feature("Polygon", square(107.04), json!({ "nama": "C", "jumlah": 9 })),
+        ],
+    )
+    .await;
+    let lamp = |x: f64, nama: &str, tim: &str, daya: Value| {
+        feature("Point", json!([x, 0.005]), json!({ "nama": nama, "tim": tim, "daya": daya, "rahasia": "r" }))
+    };
+    let lamps = make(
+        "Lampu",
+        "Point",
+        schema(&[("nama", "text"), ("tim", "text"), ("daya", "decimal"), ("rahasia", "text")]),
+        vec![
+            lamp(107.004, "l1", "utara", json!(100)),
+            lamp(107.006, "l2", "selatan", json!(50.5)),
+            lamp(107.025, "l3", "utara", json!(null)),
+            lamp(107.5, "l4", "utara", json!(70)),
+        ],
+    )
+    .await;
+    // Half of the line is in A; the other touches nothing.
+    let pipes = make(
+        "Pipa",
+        "LineString",
+        schema(&[("nama", "text")]),
+        vec![feature("LineString", json!([[107.005, 0.005], [107.015, 0.005]]), json!({ "nama": "p" }))],
+    )
+    .await;
+
+    // ---- summary: counts, statistics, and a result field next to the one that has its name
+    let summary = json!({ "tool": "summarize", "areas": blocks, "features": lamps, "title": "Ringkasan",
+                          "stats": [{ "field": "daya", "op": "sum" }, { "field": "daya", "op": "avg" }] });
+    let r = analyse(admin, summary.clone()).await;
+    let fs = analysed(admin, &r).await;
+    let p = |i: usize, k: &str| fs[i]["properties"][k].clone();
+    assert_eq!(fs.len(), 3, "an area without features stays");
+    assert_eq!((p(0, "jumlah"), p(0, "jumlah_2"), p(1, "jumlah_2"), p(2, "jumlah_2")), (json!(7), json!(2), json!(1), json!(0)));
+    assert_eq!((p(0, "total_daya").as_f64(), p(0, "rata_daya").as_f64()), (Some(150.5), Some(75.25)));
+    assert_eq!((p(1, "total_daya").as_f64(), p(1, "rata_daya")), (Some(0.0), Value::Null), "a lamp without a value");
+
+    // ---- the result: private, with its schema and how it was made, which nobody can rewrite
+    let ds = r["result"]["dataset_id"].as_str().unwrap();
+    let (_, a) = admin.get(&format!("/api/assets/{ds}")).await;
+    assert_eq!((&a["access"], &a["config"]["geometry_type"]), (&json!("private"), &json!("MultiPolygon")));
+    assert_eq!(a["config"]["schema"].as_array().unwrap().len(), 5, "{a}");
+    assert_eq!(a["config"]["analysis"]["settings"]["areas"], json!(blocks));
+    let mut config = a["config"].clone();
+    config["analysis"] = json!({ "settings": {} });
+    let (s, _) = admin.patch(&format!("/api/assets/{ds}"), json!({ "config": config })).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, b) = admin.get(&format!("/api/assets/{ds}")).await;
+    assert_eq!(a["config"]["analysis"], b["config"]["analysis"]);
+
+    // ---- a line counts with its length inside the area only
+    let r = analyse(admin, json!({ "tool": "summarize", "areas": blocks, "features": pipes, "title": "Pipa per blok" })).await;
+    let fs = analysed(admin, &r).await;
+    let m = fs[0]["properties"]["panjang_m"].as_f64().unwrap();
+    assert!((m - 556.6).abs() < 2.0, "0.005 degree at the equator, not {m}");
+    assert_eq!(fs[1]["properties"]["jumlah_2"], 0);
+
+    // ---- buffer: metres, attributes kept, or merged where areas overlap
+    let r = analyse(admin, json!({ "tool": "buffer", "input": lamps, "distance_m": 150, "title": "Jangkauan" })).await;
+    let fs = analysed(admin, &r).await;
+    assert_eq!(fs.len(), 4);
+    assert_eq!(fs[0]["properties"]["daya"], 100);
+    let ring = fs[0]["geometry"]["coordinates"][0][0].as_array().unwrap();
+    let east = ring.iter().map(|c| c[0].as_f64().unwrap()).fold(0.0, f64::max);
+    assert!(((east - 107.004) * 111_319.5 - 150.0).abs() < 1.5, "150 m to the east, not {east}");
+    let r = analyse(admin, json!({ "tool": "buffer", "input": lamps, "distance_m": 150, "dissolve": true, "title": "Gabungan" })).await;
+    let mut n: Vec<i64> = analysed(admin, &r).await.iter().map(|f| f["properties"]["jumlah"].as_i64().unwrap()).collect();
+    n.sort();
+    assert_eq!(n, [1, 1, 2], "l1 and l2 are 222 m apart");
+
+    // ---- row and field policies: the worker counts only what the worker may see
+    let bad = |v: Value| async { worker.post("/api/analyses", v).await };
+    assert_eq!(bad(summary.clone()).await.0, StatusCode::NOT_FOUND, "not shared");
+    for d in [&blocks, &lamps] {
+        let share = json!({ "principal_type": "team", "principal_id": c.team_id, "permission": "view" });
+        assert_eq!(admin.put(&format!("/api/assets/{d}/shares"), share).await.0, StatusCode::OK);
+    }
+    let rule = json!({ "name": "utara", "rule": { "principal": { "kind": "team", "id": c.team_id },
+        "row_filter": { "op": "eq", "field": "tim", "value": "utara" }, "fields": ["nama", "daya"], "editable": false } });
+    assert_eq!(admin.post(&format!("/api/assets/{lamps}/policies"), rule).await.0, StatusCode::OK);
+    let r = analyse(worker, summary.clone()).await;
+    let fs = analysed(worker, &r).await;
+    assert_eq!((&fs[0]["properties"]["jumlah_2"], fs[0]["properties"]["total_daya"].as_f64()), (&json!(1), Some(100.0)));
+    let r = analyse(worker, json!({ "tool": "buffer", "input": lamps, "distance_m": 10, "title": "Punya petugas" })).await;
+    let fs = analysed(worker, &r).await;
+    assert_eq!(fs.len(), 3, "only the rows of utara");
+    assert!(fs.iter().all(|f| f["properties"].get("rahasia").is_none() && f["properties"].get("tim").is_none()));
+    let hidden =
+        json!({ "tool": "summarize", "areas": blocks, "features": lamps, "title": "x", "stats": [{ "field": "rahasia", "op": "max" }] });
+    let (s, e) = bad(hidden).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(e["error"]["message"].as_str().unwrap().contains("tidak ditemukan"), "a hidden field looks unknown: {e}");
+    let (s, _) = admin.get(&format!("/api/analyses/{}", r["id"].as_str().unwrap())).await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "a job belongs to who started it");
+
+    // ---- refused before or by the job, without leaving a dataset
+    let viewer = c.viewer.post("/api/analyses", json!({ "tool": "buffer", "input": lamps, "distance_m": 10, "title": "x" })).await;
+    assert_eq!(viewer.0, StatusCode::FORBIDDEN);
+    let (s, _) = admin.post("/api/analyses", json!({ "tool": "buffer", "input": lamps, "distance_m": 0, "title": "x" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let r = analyse(admin, json!({ "tool": "summarize", "areas": lamps, "features": blocks, "title": format!("Gagal{run}") })).await;
+    assert_eq!(r["status"], "error", "{r}");
+    assert!(r["message"].as_str().unwrap().contains("poligon"), "{r}");
+    let (_, left) = admin.get(&format!("/api/assets?q=Gagal{run}")).await;
+    assert_eq!(left.as_array().unwrap().len(), 0);
+}

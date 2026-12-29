@@ -1,6 +1,6 @@
 # Features
 
-What GeoHub can do, and what a comparable web GIS (ArcGIS Online) has that GeoHub does not have yet. `[x]` is in a released version, `[ ]` is not there yet. An open item is a gap, not a commitment; what comes next is in [MILESTONES.md](MILESTONES.md#next).
+What GeoHub can do, and what a comparable web GIS (ArcGIS Online) has that GeoHub does not have yet. `[x]` is in a released version or on `main` for the next one, `[ ]` is not there yet. An open item is a gap, not a commitment; what comes next is in [MILESTONES.md](MILESTONES.md#next).
 
 ## Progress
 
@@ -15,9 +15,9 @@ What GeoHub can do, and what a comparable web GIS (ArcGIS Online) has that GeoHu
 | Map Studio | 7 | 13 | 54% |
 | App Builder | 7 | 13 | 54% |
 | GeoHub Field and forms | 9 | 17 | 53% |
-| Analysis and location services | 1 | 7 | 14% |
+| Analysis and location services | 3 | 8 | 38% |
 | Operation | 5 | 8 | 63% |
-| **Total** | 62 | 107 | 58% |
+| **Total** | 64 | 108 | 59% |
 
 <!-- progress:end -->
 
@@ -154,12 +154,13 @@ Details: [sync and Field](modules/sync-field.md), [forms](modules/forms.md)
 
 ## Analysis and location services
 
-There is no module for this yet.
+Details: [spatial analysis](modules/analysis.md)
 
 - [x] Length, area and distance in Map Studio
-- [ ] Buffer
+- [x] Buffer, in metres, with overlapping areas merged on request
+- [x] Counts, lengths, areas and field statistics per area
 - [ ] Overlay: intersect, clip and dissolve
-- [ ] Spatial join, and counts or sums per area
+- [ ] Spatial join
 - [ ] Density and hot spots
 - [ ] Address search (geocoding)
 - [ ] Routes and travel time

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  Blend,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -461,6 +462,16 @@ export function CataloguePage() {
                         style={{ color: typeColor('dataset') }}
                       />{' '}
                       {tx('Tabel', 'Table')}
+                    </button>
+                    <button
+                      onClick={() => go('/catalogue/asset/analysis')}
+                      title={tx(
+                        'Buffer atau ringkasan per area dari dataset yang ada',
+                        'A buffer or a summary per area of existing datasets'
+                      )}
+                    >
+                      <Blend size={16} strokeWidth={1.75} style={{ color: typeColor('dataset') }} />{' '}
+                      {tx('Dari analisis', 'From an analysis')}
                     </button>
                     <div className="menu-label">{tx('Impor file', 'Import file')}</div>
                     <button

@@ -4,6 +4,8 @@
 // delete). Route: /catalogue/item/:id?tab=overview|data|settings
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import type { AnalysisRecord } from '../../services/api/analysis'
+import { AnalysisSource } from '../../components/analysis/AnalysisSource'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -510,6 +512,14 @@ function Overview({
       : []),
     ...(hosted
       ? ([[tx('Geometri', 'Geometry'), geomLabel(c.geometry_type)]] as [string, ReactNode][])
+      : []),
+    ...(c.analysis
+      ? ([
+          [
+            tx('Dibuat dengan analisis', 'Made by an analysis'),
+            <AnalysisSource key="an" record={c.analysis as AnalysisRecord} />
+          ]
+        ] as [string, ReactNode][])
       : []),
     ...(c.crs ? ([['CRS', String(c.crs)]] as [string, ReactNode][]) : []),
     ...(c.service_type

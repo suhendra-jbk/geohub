@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  Blend,
   Bookmark,
   Camera,
   Check,
@@ -99,6 +100,8 @@ export interface MapToolsProps {
   onSelectBasemap: (id: string) => void
   onSelectBookmark: (bookmark: SpatialBookmark) => void
   onExportScreenshot: () => void
+  /** Opens the spatial analysis dialog; absent for people who cannot create datasets. */
+  onAnalyse?: () => void
   measurementMode: MeasurementMode
   onSetMeasurementMode: (mode: MeasurementMode) => void
 }
@@ -208,7 +211,22 @@ export function MapTools(p: MapToolsProps) {
       icon: <Pentagon {...I} />,
       active: p.measurementMode === 'area',
       run: () => measure('area')
-    }
+    },
+    ...(p.onAnalyse
+      ? [
+          {
+            key: 'analysis',
+            title: tx('Analisis spasial', 'Spatial analysis'),
+            label: tx('Analisis spasial', 'Spatial analysis'),
+            icon: <Blend {...I} />,
+            active: false,
+            run: () => {
+              p.onAnalyse?.()
+              setMenu(null)
+            }
+          }
+        ]
+      : [])
   ]
 
   const header = (text: string) => (

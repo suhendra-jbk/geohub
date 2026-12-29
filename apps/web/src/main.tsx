@@ -32,6 +32,9 @@ const AssetDetailsPage = lazy(() =>
 const AddDataSourcePage = lazy(() =>
   import('./pages/catalogue/AddDataSourcePage').then((m) => ({ default: m.AddDataSourcePage }))
 )
+const AnalysisPage = lazy(() =>
+  import('./pages/catalogue/AnalysisPage').then((m) => ({ default: m.AnalysisPage }))
+)
 const ImportFilePage = lazy(() =>
   import('./pages/catalogue/ImportFilePage').then((m) => ({ default: m.ImportFilePage }))
 )
@@ -184,6 +187,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                       path="/catalogue/asset/import-file"
                       element={portal(<ImportFilePage />)}
                     />
+                    <Route path="/catalogue/asset/analysis" element={portal(<AnalysisPage />)} />
                     <Route
                       path="/catalogue/asset/add-raster"
                       element={portal(<AddRasterAssetPage />)}

@@ -1,6 +1,7 @@
 //! GeoHub API server.
 
 mod acl;
+mod analysis;
 mod audit;
 mod auth;
 mod config;
@@ -202,6 +203,9 @@ fn spawn_housekeeping(state: state::AppState) {
             // File exports: the same, for exported files.
             if let Err(e) = fileexport::jobs::housekeeping(&state).await {
                 tracing::warn!(error = %e, "file export housekeeping failed");
+            }
+            if let Err(e) = analysis::jobs::housekeeping(&state).await {
+                tracing::warn!(error = %e, "analysis housekeeping failed");
             }
         }
     });

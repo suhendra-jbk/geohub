@@ -38,6 +38,10 @@ import { useMeasurement } from './app/hooks/useMeasurement'
 import { useMapProject } from './app/hooks/useMapProject'
 import { SaveMapModal } from './app/components/SaveMapModal'
 import { DeployFieldDialog } from './components/DeployFieldDialog'
+import { AnalysisForm } from './components/analysis/AnalysisForm'
+import { Modal } from './components/ui/Modal'
+import { useAuth } from './auth'
+import { can } from './types/portal'
 import { useLanguage, tx } from './i18n'
 
 import { Navbar } from './components/Navbar'
@@ -66,6 +70,7 @@ const roomForBoth = () => window.innerWidth >= BP.tablet + 76
 
 export default function MapStudioApp() {
   const { t } = useLanguage()
+  const { user } = useAuth()
   const { theme } = useTheme()
   // A new map follows the UI theme; a saved map's own basemap (applied later) wins.
   const [basemapId, setBasemapId] = useState(AUTO_BASEMAP_ID)
@@ -207,6 +212,15 @@ export default function MapStudioApp() {
     onPersistNotice
   })
 
+  const addDatasetById = useCallback(
+    async (id: string) => {
+      const asset = await fetchAsset(id)
+      const dataset = isTable(asset) ? null : assetToDataset(asset)
+      if (dataset) await handleAddDataset(dataset)
+    },
+    [handleAddDataset]
+  )
+
   // `?add=<dataset id>` (back from "Impor dari berkas"): add that dataset as a layer, once.
   const [searchParams] = useSearchParams()
   const addParam = searchParams.get('add')
@@ -214,11 +228,7 @@ export default function MapStudioApp() {
   useEffect(() => {
     if (!addParam || addedRef.current === addParam) return
     addedRef.current = addParam
-    fetchAsset(addParam)
-      .then((asset) => {
-        const dataset = isTable(asset) ? null : assetToDataset(asset)
-        if (dataset) return handleAddDataset(dataset)
-      })
+    addDatasetById(addParam)
       .catch((e) => void errorDialog(e))
       .finally(() => {
         // Drop the parameter without a router navigation, so a reload does not add it again
@@ -227,7 +237,7 @@ export default function MapStudioApp() {
         url.searchParams.delete('add')
         window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
       })
-  }, [addParam, handleAddDataset])
+  }, [addParam, addDatasetById])
 
   // One feature edit (Edit panel or attribute table). Hosted datasets are
   // saved per feature through the versioned sync API; other layers are
@@ -298,6 +308,7 @@ export default function MapStudioApp() {
 
   // A deployment opens the saved map, so what is on screen has to be saved first.
   const [deployOpen, setDeployOpen] = useState(false)
+  const [analysisOpen, setAnalysisOpen] = useState(false)
   const handleDeployField = useCallback(async () => {
     if (currentAssetId && !hasUnsavedChanges) return setDeployOpen(true)
     const save = await confirmDialog({
@@ -619,6 +630,7 @@ export default function MapStudioApp() {
               onSelectBasemap={setBasemapId}
               onSelectBookmark={(bm) => selectBookmark(bm.center, bm.zoom, bm.pitch, bm.bearing)}
               onExportScreenshot={exportScreenshot}
+              onAnalyse={can(user, 'content:create') ? () => setAnalysisOpen(true) : undefined}
               measurementMode={measurementMode}
               onSetMeasurementMode={setMeasurementMode}
             />
@@ -836,6 +848,14 @@ export default function MapStudioApp() {
             layers={layers}
             onClose={() => setDeployOpen(false)}
           />
+        )}
+        {analysisOpen && (
+          <Modal
+            title={tx('Analisis spasial', 'Spatial analysis')}
+            onClose={() => setAnalysisOpen(false)}
+          >
+            <AnalysisForm onAddToMap={addDatasetById} onClose={() => setAnalysisOpen(false)} />
+          </Modal>
         )}
       </div>
     </div>

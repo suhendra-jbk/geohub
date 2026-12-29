@@ -443,6 +443,10 @@ pub async fn create(State(state): State<AppState>, Auth(p): Auth, meta: ReqMeta,
     if config.get("import").is_some() || config.get("live").is_some() {
         return Err(AppError::bad(IMPORT_ONLY_VIA_ROUTE));
     }
+    // What made a dataset is recorded by the analysis itself.
+    if let Some(c) = config.as_object_mut() {
+        c.remove("analysis");
+    }
     if asset_type == "field" {
         if access == Visibility::Public {
             return Err(AppError::bad(FIELD_NOT_PUBLIC));
@@ -560,6 +564,11 @@ pub async fn update(
     if head.asset_type == "dataset" && b.config.is_some() {
         let (cur,): (Value,) = sqlx::query_as("SELECT config FROM assets WHERE id = $1").bind(id).fetch_one(&state.db).await?;
         if let Some(c) = b.config.as_mut().and_then(Value::as_object_mut) {
+            // How an analysis made this dataset: kept as stored too.
+            match cur.get("analysis") {
+                Some(a) => c.insert("analysis".into(), a.clone()),
+                None => c.remove("analysis"),
+            };
             // A dataset has at most one of the two.
             let link = if cur.get("live").is_some() { "live" } else { "import" };
             let other = if link == "live" { "import" } else { "live" };

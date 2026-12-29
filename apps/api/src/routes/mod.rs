@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod analyses;
 pub mod assets;
 pub mod auth;
 pub mod branding;
@@ -158,6 +159,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/assets/{id}/exports", post(fileexports::create))
         .route("/api/exports/{id}", get(fileexports::get))
         .route("/api/exports/{id}/download", get(fileexports::download))
+        .route("/api/analyses", post(analyses::create))
+        .route("/api/analyses/{id}", get(analyses::get))
         .route("/api/imports/files", post(fileimports::create))
         .route("/api/imports/files/{id}", get(fileimports::get))
         .route("/api/imports/files/{id}/inspect", post(fileimports::inspect))
