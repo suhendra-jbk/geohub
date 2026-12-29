@@ -3811,14 +3811,24 @@ async fn analysis_reads_what_the_caller_may_read() {
     let r = analyse(admin, json!({ "tool": "buffer", "input": lamps, "distance_m": 150, "title": "Jangkauan" })).await;
     let fs = analysed(admin, &r).await;
     assert_eq!(fs.len(), 4);
-    assert_eq!(fs[0]["properties"]["daya"], 100);
+    assert_eq!((&fs[0]["properties"]["daya"], fs[0]["properties"]["jarak_m"].as_f64()), (&json!(100), Some(150.0)));
+    let area = fs[0]["properties"]["luas_m2"].as_f64().unwrap();
+    assert!((area - 70_686.0).abs() < 1_000.0, "a circle of 150 m, not {area}");
     let ring = fs[0]["geometry"]["coordinates"][0][0].as_array().unwrap();
     let east = ring.iter().map(|c| c[0].as_f64().unwrap()).fold(0.0, f64::max);
     assert!(((east - 107.004) * 111_319.5 - 150.0).abs() < 1.5, "150 m to the east, not {east}");
     let r = analyse(admin, json!({ "tool": "buffer", "input": lamps, "distance_m": 150, "dissolve": true, "title": "Gabungan" })).await;
-    let mut n: Vec<i64> = analysed(admin, &r).await.iter().map(|f| f["properties"]["jumlah"].as_i64().unwrap()).collect();
-    n.sort();
+    let mut fs = analysed(admin, &r).await;
+    fs.sort_by_key(|f| (f["properties"]["jumlah"].as_i64(), f["properties"]["nama"].to_string()));
+    let n: Vec<i64> = fs.iter().map(|f| f["properties"]["jumlah"].as_i64().unwrap()).collect();
     assert_eq!(n, [1, 1, 2], "l1 and l2 are 222 m apart");
+    // One lamp in the area: all its attributes. Two: only what both have.
+    let p = |i: usize, k: &str| fs[i]["properties"].get(k).cloned();
+    assert_eq!((p(1, "nama"), p(1, "tim"), p(1, "daya")), (Some(json!("l4")), Some(json!("utara")), Some(json!(70))));
+    assert_eq!((p(2, "nama"), p(2, "daya"), p(2, "rahasia")), (None, None, Some(json!("r"))));
+    let a = admin.get(&format!("/api/assets/{}", r["result"]["dataset_id"].as_str().unwrap())).await.1;
+    let names: Vec<&str> = a["config"]["schema"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["nama", "tim", "daya", "rahasia", "jarak_m", "jumlah", "luas_m2"]);
 
     // ---- row and field policies: the worker counts only what the worker may see
     let bad = |v: Value| async { worker.post("/api/analyses", v).await };
@@ -3837,6 +3847,10 @@ async fn analysis_reads_what_the_caller_may_read() {
     let fs = analysed(worker, &r).await;
     assert_eq!(fs.len(), 3, "only the rows of utara");
     assert!(fs.iter().all(|f| f["properties"].get("rahasia").is_none() && f["properties"].get("tim").is_none()));
+    let r2 =
+        analyse(worker, json!({ "tool": "buffer", "input": lamps, "distance_m": 10, "dissolve": true, "title": "Gabungan petugas" })).await;
+    let fs = analysed(worker, &r2).await;
+    assert!(fs.iter().all(|f| f["properties"].get("rahasia").is_none() && f["properties"].get("tim").is_none()), "{fs:?}");
     let hidden =
         json!({ "tool": "summarize", "areas": blocks, "features": lamps, "title": "x", "stats": [{ "field": "rahasia", "op": "max" }] });
     let (s, e) = bad(hidden).await;
@@ -3940,6 +3954,8 @@ async fn analysis_overlays_and_joins() {
     assert_eq!((fs.len(), kind(&r).await), (2, json!("MultiLineString")));
     near(xs(&fs[0]), (107.005, 107.015));
     near(xs(&fs[1]), (107.015, 107.02));
+    let m = fs[1]["properties"]["panjang_m"].as_f64().unwrap();
+    assert!((m - 556.6).abs() < 1.0 && fs[1]["properties"]["nama"] == "l2", "the length of the part inside, not {m}");
     let r = analyse(admin, json!({ "tool": "clip", "input": points, "areas": zones, "title": "Clip titik" })).await;
     let fs = analysed(admin, &r).await;
     assert_eq!((fs.len(), &fs[0]["properties"]["nama"], &fs[0]["geometry"]["type"]), (1, &json!("t1"), &json!("Point")));
@@ -3959,6 +3975,8 @@ async fn analysis_overlays_and_joins() {
     assert_eq!(got, [("p1", "A", "industri"), ("p2", "A", "industri"), ("p2", "B", "hunian")]);
     near(xs(&fs[1]), (107.009, 107.01));
     near(xs(&fs[2]), (107.01, 107.013));
+    let area = |f: &Value| f["properties"]["luas_m2"].as_f64().unwrap();
+    assert!((area(&fs[2]) / area(&fs[1]) - 3.0).abs() < 0.01, "three quarters are in B");
 
     // ---- dissolve: by a field, and everything into one line
     let body = json!({ "tool": "dissolve", "input": parcels, "field": "pemilik", "title": "Dissolve", "stats": [{ "field": "luas", "op": "sum" }] });
@@ -3967,10 +3985,14 @@ async fn analysis_overlays_and_joins() {
     fs.sort_by_key(|f| f["properties"]["pemilik"].to_string());
     assert_eq!(fs.len(), 2);
     assert_eq!((&fs[0]["properties"]["jumlah"], fs[0]["properties"]["total_luas"].as_f64()), (&json!(2), Some(15.5)));
+    // What the parcels of one owner share stays; the one parcel of y keeps everything.
+    assert_eq!((&fs[0]["properties"]["pemilik"], fs[0]["properties"].get("nama")), (&json!("x"), None));
+    assert_eq!((&fs[1]["properties"]["nama"], fs[1]["properties"]["luas"].as_f64()), (&json!("p3"), Some(1.0)));
     near(xs(&fs[0]), (107.002, 107.013));
     let r = analyse(admin, json!({ "tool": "dissolve", "input": lines, "title": "Satu garis" })).await;
     let fs = analysed(admin, &r).await;
-    assert_eq!((fs.len(), &fs[0]["properties"]), (1, &json!({ "jumlah": 2 })));
+    assert_eq!((fs.len(), &fs[0]["properties"]["jumlah"], fs[0]["properties"].get("nama")), (1, &json!(2), None));
+    assert!((fs[0]["properties"]["panjang_m"].as_f64().unwrap() - 2_783.0).abs() < 2.0, "{}", fs[0]);
     assert_eq!(fs[0]["geometry"]["coordinates"].as_array().unwrap().len(), 1, "lines that meet become one: {}", fs[0]);
 
     // ---- join: the zone with the larger part, and features without a match stay

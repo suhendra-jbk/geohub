@@ -369,8 +369,8 @@ export function AnalysisForm({
               <br />
               <span className="gh-muted small">
                 {tx(
-                  'Atribut sumber diganti dengan jumlah fitur di tiap area.',
-                  'The number of features in each area replaces the attributes.'
+                  'Atribut tetap terisi kalau nilainya sama di semua fitur yang digabung. Jumlah fiturnya ikut dicatat.',
+                  'An attribute stays filled in when all merged features have the same value. Their number is recorded too.'
                 )}
               </span>
             </span>

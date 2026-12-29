@@ -4,6 +4,12 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+- Spatial analysis: results add what the tool computed: the distance and area of a buffer, and the length or area of what clip, intersect and dissolve give.
+
+### Fixed
+- Spatial analysis: a buffer with merged areas, and dissolve, dropped the attributes of the source. They keep its fields now, filled in where all merged features have the same value.
+
 ## [0.20.0] - 2026-12-29
 
 ### Added
