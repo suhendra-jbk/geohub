@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Copy, Layers, Map as MapIcon, QrCode } from 'lucide-react'
+import { Check, ClipboardList, Copy, Layers, Map as MapIcon, QrCode } from 'lucide-react'
 import { fetchAsset } from '../../services/api'
-import { deploymentMapId, fieldUrl } from '../../services/api/fieldDeployments'
+import {
+  bindForm,
+  deploymentMapId,
+  fieldUrl,
+  formBindingsOf
+} from '../../services/api/fieldDeployments'
 import { fieldLayerMode } from '../../lib/fieldLayers'
 import type { LayerItem } from '../../types/map'
 import type { PortalAsset } from '../../types/portal'
 import { tx } from '../../i18n'
+import { errMsg } from './AssetPanels'
+import { FormChoices } from './FormChoices'
 
 const roleOf = (l: LayerItem): string => {
   const mode = fieldLayerMode(l)
@@ -16,12 +23,27 @@ const roleOf = (l: LayerItem): string => {
     : tx('hanya-baca', 'read-only')
 }
 
-/** What a field deployment offers: its map, the role of each layer, and the link officers open. */
+/** What a Field collection offers: its map, the role of each layer, the forms, and the link officers open. */
 export function FieldDeploymentPanel({ asset }: { asset: PortalAsset }) {
   const mapId = deploymentMapId(asset)
   const [map, setMap] = useState<PortalAsset | null | undefined>(undefined)
   const [qr, setQr] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [forms, setForms] = useState(() => formBindingsOf(asset))
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const canEdit = asset.permission === 'edit' || asset.permission === 'manage'
+  const choose = async (dataset: string, form: string | null) => {
+    setSaving(true)
+    setFormError(null)
+    try {
+      setForms(formBindingsOf(await bindForm(asset.id, dataset, form)))
+    } catch (e) {
+      setFormError(errMsg(e))
+    } finally {
+      setSaving(false)
+    }
+  }
   const url = fieldUrl(asset.id)
 
   useEffect(() => {
@@ -57,8 +79,8 @@ export function FieldDeploymentPanel({ asset }: { asset: PortalAsset }) {
           <div>
             <p className="gh-muted">
               {tx(
-                'Pindai kode atau kirim tautannya. Petugas masuk dengan akunnya sendiri, dan membutuhkan akses ke peta Field ini, peta sumbernya, dan dataset di dalamnya.',
-                'Scan the code or send the link. Officers sign in with their own account, and need access to this deployment, its map and the datasets in it.'
+                'Pindai kode atau kirim tautannya. Petugas masuk dengan akunnya sendiri, dan membutuhkan akses ke koleksi ini, petanya, dataset di dalamnya, dan formulirnya.',
+                'Scan the code or send the link. Officers sign in with their own account, and need access to this collection, its map, the datasets in it and its forms.'
               )}
             </p>
             <span className="ad-inline">
@@ -122,6 +144,28 @@ export function FieldDeploymentPanel({ asset }: { asset: PortalAsset }) {
           </>
         )}
       </section>
+      {map && (
+        <section className="ad-section">
+          <div className="ad-section-head">
+            <h2>
+              <ClipboardList size={16} strokeWidth={1.75} /> {tx('Formulir', 'Forms')}
+            </h2>
+          </div>
+          <p className="gh-muted">
+            {tx(
+              'Formulir yang diisi petugas saat menambah atau mengubah data. Perubahan sampai ke perangkat saat sinkron.',
+              'What officers fill in when they add or change data. A change reaches the devices when they sync.'
+            )}
+          </p>
+          {formError && <div className="gh-alert err">{formError}</div>}
+          <FormChoices
+            layers={layers}
+            value={forms}
+            disabled={!canEdit || saving}
+            onChange={(dataset, form) => void choose(dataset, form)}
+          />
+        </section>
+      )}
     </>
   )
 }

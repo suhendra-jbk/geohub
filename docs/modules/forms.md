@@ -1,6 +1,6 @@
 # Forms
 
-Unreleased. Forms can be made and published in the Form Builder; their use in GeoHub Field follows. Related: [datasets](datasets.md), [sync and Field](sync-field.md), [relations](relations.md), [access control](access-control.md).
+Unreleased. Forms are made in the Form Builder and filled in on the map of GeoHub Field. Collections without a map follow. Related: [datasets](datasets.md), [sync and Field](sync-field.md), [relations](relations.md), [access control](access-control.md).
 
 ## Purpose
 
@@ -66,9 +66,24 @@ The layout is that of the [App Builder](app-builder.md): the types of questions 
 - Renaming a column in the schema editor renames it in the draft and the published version. An open draft gets a new revision.
 - Deleting a form keeps the dataset. When the dataset is deleted, the form says so (`dataset_state: "deleted"`) and cannot be published.
 
-### In a field deployment
+### In GeoHub Field
 
-The config of a [deployment](sync-field.md#field-deployments) names either a map or datasets, and the forms that replace the generated ones:
+- A form is chosen for each dataset officers can edit, related tables included, on the page of the [Field collection](sync-field.md#field-collections) or in *Deploy to Field*. Without one, Field makes the form from the schema.
+- The published version is stored with the collection on the device and follows a newer one at the next sync. A form that is open or was not saved keeps the version it started with.
+- The location question holds the coordinates and the *Add point* button; the point itself is placed on the map.
+- **Hidden answers** are remembered while the form is open.
+  - New feature: they are not sent, and neither are their photos and default values.
+  - Existing feature: the field is cleared only when its question showed at first and was hidden by a changed answer. What was hidden from the start stays.
+- **Required photos and signatures** count when they are waiting on the device or are on the server. When the server cannot be asked, they do not stop a save, and the form says so.
+- A new signature does not delete the old one: the latest counts.
+- Default values of fields without a question are sent with a new feature. Copying a feature gives questions with `autofill` a new date.
+- Each record gets `_form_id` and `_form_version`, also when it is changed.
+- A question whose field was deleted, or is hidden by a column policy, is left out.
+- When the officer cannot read the form, Field uses the generated one and says so. The *Sharing* settings of the collection show who lacks access to a form.
+
+### In the config of a collection
+
+The config of a [collection](sync-field.md#field-collections) names either a map or datasets, and the forms that replace the generated ones:
 
 ```jsonc
 { "version": 1, "mapId": "…", "formBindings": { "<dataset id>": "<form id>" } }
@@ -116,6 +131,7 @@ A form is never public: GeoHub Field needs a sign-in.
 - `apps/api/src/forms.rs`: the rules of the questions.
 - `apps/web/src/forms/*.test.ts`: conditions, checks, columns, templates and what blocks publishing.
 - `apps/web/src/pages/field/FeatureForm.test.tsx`: the form made from a schema, which is drawn by the same component.
+- `apps/web/src/pages/field/BoundForm.test.tsx`: a form filled in at Field: hidden answers, required photos, unsaved forms, other versions.
 - `apps/api/tests/e2e.rs`: `form_publishing`, `form_and_its_dataset`, `form_bindings` and `form_publish_is_one_transaction` (inside `file_export_access`).
 
 ## Code

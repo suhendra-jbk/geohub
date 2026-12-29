@@ -428,17 +428,53 @@ export async function deleteFeature(assetId: string, id: string, seen?: CachedFe
   await refreshPending()
 }
 
-export async function attach(assetId: string, featureId: string, file: Blob, filename: string) {
+export async function attach(
+  assetId: string,
+  featureId: string,
+  file: Blob,
+  filename: string,
+  question?: string
+) {
   await db.put('blobs', {
     id: newId(),
     assetId,
     featureId,
+    question,
     filename,
     type: file.type || 'application/octet-stream',
     blob: file,
     at: new Date().toISOString()
   } satisfies PendingBlob)
   await refreshPending()
+}
+
+/**
+ * How many files a feature has for each question: those waiting here and those on the server.
+ * `unknown` when the server cannot be asked now.
+ */
+export async function filesOf(
+  assetId: string,
+  featureId: string
+): Promise<Record<string, number> | 'unknown'> {
+  const found = new Map<string, string | null | undefined>()
+  for (const b of await db.byIndex<PendingBlob>('blobs', 'featureId', featureId))
+    found.set(b.id, b.question)
+  // One that was never sent has nothing on the server.
+  if ((await db.get<CachedFeature>('features', featureKey(assetId, featureId)))?.version !== null) {
+    if (!navigator.onLine) return 'unknown'
+    try {
+      await ensureSession()
+      const sent = await request<{ id: string; question_id: string | null }[]>(
+        `/api/assets/${assetId}/features/${featureId}/attachments`
+      )
+      for (const a of sent) found.set(a.id, a.question_id)
+    } catch {
+      return 'unknown'
+    }
+  }
+  const count: Record<string, number> = {}
+  for (const q of found.values()) if (q) count[q] = (count[q] ?? 0) + 1
+  return count
 }
 
 // ------------------------------------------------------------------ push
@@ -675,6 +711,7 @@ async function uploadBlobs(scope: Set<string> | null) {
         {
           // The same id every time: a retry continues this upload instead of adding a second one.
           id: b.id,
+          question_id: b.question,
           filename: b.filename,
           content_type: b.type,
           size: b.blob.size

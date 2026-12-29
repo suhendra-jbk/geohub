@@ -1,6 +1,7 @@
 // Field deployments on this device: a map with its configuration, and the
 // datasets it needs, ready to work offline.
 import { fetchAsset, searchAssets, setFavorite } from '../services/api'
+import { fetchForm } from '../services/api/forms'
 import { basemapFor, DEFAULT_BASEMAP } from '../services/basemaps'
 import { fieldLayerMode } from '../lib/fieldLayers'
 import type { PortalAsset } from '../types/portal'
@@ -10,6 +11,7 @@ import {
   db,
   type DatasetMeta,
   type DatasetState,
+  type DeployedForm,
   type DeploymentMeta,
   type SavedMapConfig
 } from './db'
@@ -54,12 +56,32 @@ const datasetIds = (config: SavedMapConfig): string[] => [
   ...new Set(config.layers.filter((l) => fieldLayerMode(l) === 'dataset').map((l) => l.assetId!))
 ]
 
+async function readForm(dataset: string, id: string): Promise<DeployedForm | null> {
+  try {
+    const [asset, form] = await Promise.all([fetchAsset(id), fetchForm(id)])
+    if (!form.published || form.dataset_id !== dataset) return null
+    const { version, definition } = form.published
+    return { id, version, title: asset.title, definition }
+  } catch (e) {
+    // Deleted or not shared with this officer: the generated form takes over, and says so.
+    if (isGone(e)) return null
+    throw e
+  }
+}
+
+async function readForms(bindings: unknown): Promise<Record<string, DeployedForm | null>> {
+  const pairs = Object.entries((bindings ?? {}) as Record<string, string>)
+  return Object.fromEntries(
+    await Promise.all(pairs.map(async ([d, id]) => [d, await readForm(d, id)] as const))
+  )
+}
+
 /** Read the deployment and its map, keeping what the device knows about the datasets. */
 async function readDeployment(id: string, fresh = false): Promise<DeploymentMeta> {
   const had = await db.get<DeploymentMeta>('deployments', id)
   const asset = await fetchAsset(id)
   if (asset.type !== 'field')
-    throw new Error(tx('Aset ini bukan peta Field.', 'This asset is not a field deployment.'))
+    throw new Error(tx('Aset ini bukan koleksi Field.', 'This asset is not a Field collection.'))
   const mapId = String(asset.config?.mapId ?? '')
   const map = await fetchAsset(mapId)
   const raw = (map.config ?? {}) as Partial<SavedMapConfig>
@@ -85,6 +107,7 @@ async function readDeployment(id: string, fresh = false): Promise<DeploymentMeta
     config,
     basemapStyle: await basemapStyle(config, had?.basemapStyle, fresh),
     datasets,
+    forms: await readForms(asset.config?.formBindings),
     status: had?.status === 'ready' ? 'ready' : 'partial',
     favorite: asset.favorited,
     downloadedAt: had?.downloadedAt ?? new Date().toISOString()

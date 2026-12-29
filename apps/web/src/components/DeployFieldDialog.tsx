@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, ExternalLink, Pencil } from 'lucide-react'
 import { fetchFolders, type ContentFolder } from '../services/api'
-import { createDeployment, deploymentsOf } from '../services/api/fieldDeployments'
+import {
+  createDeployment,
+  deploymentsOf,
+  type FormBindings
+} from '../services/api/fieldDeployments'
+import { FormChoices } from './asset/FormChoices'
 import { fieldLayerMode } from '../lib/fieldLayers'
 import type { LayerItem } from '../types/map'
 import type { PortalAsset } from '../types/portal'
 import { tx } from '../i18n'
 
-/** "Deploy to Field": offers the saved map to GeoHub Field as a deployment of its own. */
+/** "Deploy to Field": offers the saved map to GeoHub Field as a collection of its own. */
 export function DeployFieldDialog({
   mapId,
   mapTitle,
@@ -25,6 +30,7 @@ export function DeployFieldDialog({
   const [folders, setFolders] = useState<ContentFolder[]>([])
   const [existing, setExisting] = useState<PortalAsset[]>([])
   const [created, setCreated] = useState<PortalAsset | null>(null)
+  const [forms, setForms] = useState<FormBindings>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const editable = layers.filter((l) => l.fieldEditable && fieldLayerMode(l) === 'dataset')
@@ -42,7 +48,9 @@ export function DeployFieldDialog({
     setBusy(true)
     setError(null)
     try {
-      setCreated(await createDeployment(mapId, title.trim(), desc.trim(), folder || undefined))
+      setCreated(
+        await createDeployment(mapId, title.trim(), desc.trim(), folder || undefined, forms)
+      )
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -78,7 +86,7 @@ export function DeployFieldDialog({
         {created ? (
           <div className="save-map-body">
             <div className="save-map-msg ok">
-              {tx('Peta Field dibuat.', 'Deployment created.')} {link(created)}
+              {tx('Koleksi Field dibuat.', 'Field collection created.')} {link(created)}
             </div>
             <p className="lp-hint block">
               {tx(
@@ -115,7 +123,9 @@ export function DeployFieldDialog({
             </div>
             {existing.length > 0 && (
               <div className="deploy-layers">
-                <strong>{tx('Peta Field dari peta ini', 'Deployments of this map')}</strong>
+                <strong>
+                  {tx('Koleksi Field dari peta ini', 'Field collections of this map')}
+                </strong>
                 <ul>
                   {existing.map((a) => (
                     <li key={a.id}>{link(a)}</li>
@@ -124,7 +134,7 @@ export function DeployFieldDialog({
               </div>
             )}
             <label className="save-map-field">
-              <span>{tx('Judul peta Field', 'Deployment title')}</span>
+              <span>{tx('Judul koleksi', 'Collection title')}</span>
               <input
                 type="text"
                 value={title}
@@ -154,6 +164,17 @@ export function DeployFieldDialog({
                 ))}
               </select>
             </label>
+            <FormChoices
+              layers={editable}
+              value={forms}
+              disabled={busy}
+              onlyWithForms
+              onChange={(dataset, form) =>
+                setForms(({ [dataset]: _, ...rest }) =>
+                  form ? { ...rest, [dataset]: form } : rest
+                )
+              }
+            />
             {error && <div className="save-map-msg err">{error}</div>}
           </div>
         )}
@@ -167,7 +188,9 @@ export function DeployFieldDialog({
               onClick={() => void submit()}
               disabled={busy || !title.trim()}
             >
-              {busy ? tx('Membuat…', 'Creating…') : tx('Buat peta Field', 'Create deployment')}
+              {busy
+                ? tx('Membuat…', 'Creating…')
+                : tx('Buat koleksi Field', 'Create Field collection')}
             </button>
           )}
         </div>

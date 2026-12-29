@@ -2,7 +2,7 @@
 // often ends it while the camera is open. In a database of its own, so the one with the data
 // keeps its version and an older GeoHub can still open it.
 import type { Handle } from '../lib/geometryEdit'
-import type { CachedFeature } from './db'
+import type { CachedFeature, DeployedForm } from './db'
 
 export type Draft = {
   id: string | null
@@ -25,6 +25,13 @@ export interface SavedForm {
   draft: Draft
   values: Record<string, unknown>
   photos: File[]
+  /**
+   * The form as it was when it was opened, so that a newer version, or none, does not change what
+   * was being filled in. Missing for the form made from the schema.
+   */
+  form?: DeployedForm | null
+  /** Photos and signatures of that form, by question. */
+  files?: Record<string, File[]>
   /** The shape, when it was changed. */
   step?: { geometry: GeoJSON.Geometry; accuracy?: number | null; picked: Handle | null }
   /** An attempt to save that failed halfway already stored the feature under this id. */

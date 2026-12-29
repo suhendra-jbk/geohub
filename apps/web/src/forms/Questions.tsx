@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { tx } from '../i18n'
 import { fromLocalInput, hasTime, toLocalInput } from '../lib/dateTime'
 import type { Item } from './model'
-import { visibleIds, type Answers } from './model'
+import { isFile, visibleIds, type Answers } from './model'
 import { PhotoPicker } from './PhotoPicker'
 import { SignatureField } from './SignatureField'
 
@@ -58,7 +58,30 @@ export function Questions({
           const wrong = bad.includes(q.id)
           const value = answers.values[q.key]
           const set = (v: unknown) => onValue(q.key, v)
-          const hint = q.hint && <small className="muted small">{q.hint}</small>
+          const { kept } = answers
+          const already = !isFile(q.type)
+            ? null
+            : kept === 'unknown'
+              ? tx(
+                  'Lampiran yang sudah terkirim tidak bisa diperiksa saat ini.',
+                  'Attachments that were sent cannot be checked now.'
+                )
+              : kept?.[q.id]
+                ? q.type === 'signature'
+                  ? tx(
+                      'Sudah ditandatangani. Tanda tangan baru menggantikannya.',
+                      'Already signed. A new signature takes its place.'
+                    )
+                  : tx('{n} file sudah tersimpan.', '{n} files are stored already.', {
+                      n: kept[q.id]
+                    })
+                : null
+          const hint = (q.hint || already) && (
+            <>
+              {already && <small className="muted small">{already}</small>}
+              {q.hint && <small className="muted small">{q.hint}</small>}
+            </>
+          )
 
           if (q.type === 'section')
             return (

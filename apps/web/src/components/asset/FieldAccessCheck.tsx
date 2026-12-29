@@ -29,7 +29,7 @@ const stateOf = (g: MissingGrant) => {
   }
 }
 
-/** A deployment gives no access of its own: shows who still lacks the map or its datasets, and adds it on request. */
+/** A collection gives no access of its own: shows who still lacks the map, its datasets or forms, and adds it on request. */
 export function FieldAccessCheck({ asset, shares }: { asset: PortalAsset; shares: AssetShare[] }) {
   const [check, setCheck] = useState<AccessCheck | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -83,11 +83,11 @@ export function FieldAccessCheck({ asset, shares }: { asset: PortalAsset; shares
 
   return (
     <div className="ad-access-check">
-      <h4>{tx('Akses ke peta dan dataset', 'Access to the map and datasets')}</h4>
+      <h4>{tx('Akses ke peta, dataset, dan formulir', 'Access to the map, datasets and forms')}</h4>
       <p className="gh-muted small">
         {tx(
-          'Membagikan peta Field tidak membagikan peta sumber dan dataset di dalamnya.',
-          'Sharing a deployment does not share its map and datasets.'
+          'Membagikan koleksi Field tidak membagikan peta, dataset, dan formulir di dalamnya.',
+          'Sharing a Field collection does not share its map, datasets and forms.'
         )}
       </p>
       {error && (
@@ -100,8 +100,8 @@ export function FieldAccessCheck({ asset, shares }: { asset: PortalAsset; shares
       {check && check.hidden.length > 0 && (
         <div className="gh-alert err">
           {tx(
-            'Peta Field ini terlihat oleh organisasi, tetapi aset berikut masih privat: {t}. Ubah aksesnya di halaman masing-masing.',
-            'This deployment is visible to the organization, but these assets are still private: {t}. Change their access on their own pages.',
+            'Koleksi ini terlihat oleh organisasi, tetapi aset berikut masih privat: {t}. Ubah aksesnya di halaman masing-masing.',
+            'This collection is visible to the organization, but these assets are still private: {t}. Change their access on their own pages.',
             { t: check.hidden.join(', ') }
           )}
         </div>
@@ -109,8 +109,8 @@ export function FieldAccessCheck({ asset, shares }: { asset: PortalAsset; shares
       {check && check.viewOnly.length > 0 && (
         <div className="gh-alert err">
           {tx(
-            'Organisasi hanya bisa melihat aset ini: {t}. Agar bisa diedit di Field, bagikan peta Field ini ke tim atau orangnya, lalu tambahkan akses di sini.',
-            'The organization can only view these assets: {t}. To let people edit in Field, share this deployment with their team or with them, then add the access here.',
+            'Organisasi hanya bisa melihat aset ini: {t}. Agar bisa diedit di Field, bagikan koleksi ini ke tim atau orangnya, lalu tambahkan akses di sini.',
+            'The organization can only view these assets: {t}. To let people edit in Field, share this collection with their team or with them, then add the access here.',
             { t: check.viewOnly.join(', ') }
           )}
         </div>
@@ -127,8 +127,8 @@ export function FieldAccessCheck({ asset, shares }: { asset: PortalAsset; shares
       {check?.unshared && (
         <p className="gh-muted">
           {tx(
-            'Peta Field ini belum dibagikan ke siapa pun.',
-            'This deployment is not shared with anyone yet.'
+            'Koleksi ini belum dibagikan ke siapa pun.',
+            'This collection is not shared with anyone yet.'
           )}
         </p>
       )}

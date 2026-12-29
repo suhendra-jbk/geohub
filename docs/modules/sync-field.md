@@ -26,9 +26,9 @@ The server never overwrites a newer version: an op with a stale `base_version` i
 
 ### GeoHub Field (`/field`, PWA)
 
-- Installable. Officers download a [field deployment](#field-deployments): its map and the datasets in it, kept in IndexedDB.
+- Installable. Officers download a [Field collection](#field-collections): its map and the datasets in it, kept in IndexedDB.
 - The map is drawn as configured in Map Studio: layer order, symbols, labels, pop-ups, filters, calculated fields, field aliases and field order, basemap and starting view. Layer visibility can be changed on the device and is remembered there; the saved map does not change.
-- Features can be added and edited on layers marked *Editable in Field*, when the officer may edit the dataset. Other layers are read-only. Forms are generated from the dataset schema: choice lists, ranges, defaults and required fields.
+- Features can be added and edited on layers marked *Editable in Field*, when the officer may edit the dataset. Other layers are read-only. The form is the one [chosen for the dataset](forms.md#in-geohub-field), or is generated from its schema: choice lists, ranges, defaults and required fields.
 - The add button opens the form over the lower half of the map (beside it on a wide screen). Points are placed where the pin is, in the middle of the free part of the map, or at the GPS fix itself while the map follows GPS. Tapping the map brings that spot under the pin.
 - *Edit geometry* makes the points of an existing feature movable, on every part and ring. Until then its shape cannot be changed by accident. The geometry is sent only when it changed.
 - `_gps_accuracy_m` is stored when a point feature was placed by GPS, and cleared when it is moved by hand.
@@ -57,13 +57,13 @@ The server never overwrites a newer version: an op with a stale `base_version` i
 - Datasets downloaded by the version that worked per dataset are listed under *Old data*: unsent edits are still sent, and the copy can only be removed.
 - The service worker caches the app shell and basemaps (not `/api`), so the map works offline in areas visited before. An [offline basemap](#offline-basemap) is kept apart from that cache.
 
-### Field deployments
+### Field collections
 
-A deployment (*Peta Field* in the Indonesian UI) is an asset of type `field` that points to a map (`config = {version: 1, mapId}`). It has its own title, sharing, link (`/field/<id>`) and QR code, so one map can serve several teams.
+A Field collection (*Koleksi Field* in the Indonesian UI, *deployment* in the code and below) is an asset of type `field` that points to a map (`config = {version: 1, mapId}`). It has its own title, sharing, link (`/field/<id>`) and QR code, so one map can serve several teams.
 
-- Instead of a map, the config can name datasets (`targets`), and it can bind [forms](forms.md#in-a-field-deployment) to datasets. The API accepts both; GeoHub Field does not use them yet.
+- Instead of a map, the config can name datasets (`targets`), and it can bind [forms](forms.md#in-a-field-deployment) to datasets. GeoHub Field uses the forms; it does not open a deployment without a map yet.
 - Creating it, or pointing it to another map, needs a map the author can view. The API gives the same error for a map that does not exist and one the author cannot see.
-- **It gives no access.** Officers need the deployment, its map and the datasets in it. The *Sharing* settings of a deployment check this for each person and team, related tables included, and can add the missing shares: *view*, or *edit* for layers marked *Editable in Field*. An existing share is never lowered or shortened. The check does not test a team against data policies; it says so where a dataset has them.
+- **It gives no access.** Officers need the deployment, its map, the datasets in it and *view* on its forms. The *Sharing* settings of a deployment check this for each person and team, related tables included, and can add the missing shares: *view*, or *edit* for layers marked *Editable in Field*. An existing share is never lowered or shortened. The check does not test a team against data policies; it says so where a dataset has them.
 - It is never public, because Field needs a sign-in. When it is open to the organization, members can only view its layers: visibility never gives edit.
 - The deployment page shows each layer as *editable*, *read-only* or *online only* (services, tiles and rasters).
 

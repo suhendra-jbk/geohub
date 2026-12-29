@@ -19,6 +19,7 @@ GeoHub uses its own terms. Rough ArcGIS Online equivalents:
 | **Map Studio** | Map Viewer | |
 | **GeoHub Field** | Field Maps / Survey123 | Offline PWA |
 | **App Builder** | Experience Builder / Dashboards | Web apps built from widgets, assets of type `app` |
+| **Field collection** (*Koleksi Field*) | Field Maps web map, offline area | A map offered to GeoHub Field with its own sharing and forms: an asset of type `field`, *deployment* in the code |
 | **Form Builder** | Survey123 Connect / web designer | Makes and publishes forms, assets of type `form` |
 
 ## One word per concept in the UI

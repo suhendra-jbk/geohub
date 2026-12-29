@@ -6,16 +6,26 @@ import {
   db,
   type CachedFeature,
   type DatasetMeta,
+  type DeployedForm,
   type FieldField,
   type FieldRelation
 } from '../../field/db'
 import type { Draft, SavedForm } from '../../field/forms'
-import { attach, deleteFeature, saveFeature, subscribe, syncAll } from '../../field/sync'
+import { attach, deleteFeature, filesOf, saveFeature, subscribe, syncAll } from '../../field/sync'
 import { isComplete, pathsOf } from '../../lib/geometryEdit'
 import { tx } from '../../i18n'
 import { confirmDialog } from '../../components/dialogs'
 import { FieldSheet } from './FieldSheet'
-import { check, itemsOfSchema } from '../../forms/model'
+import {
+  check,
+  hasColumn,
+  isFile,
+  itemsOf,
+  itemsOfSchema,
+  startValues,
+  visibleIds,
+  type Answers
+} from '../../forms/model'
 import { PhotoPicker } from '../../forms/PhotoPicker'
 import { Questions } from '../../forms/Questions'
 import { GeometryBar } from './GeometryBar'
@@ -32,6 +42,7 @@ export const draftOf = (row: CachedFeature): Draft => ({
 export function FeatureForm({
   dataset,
   features,
+  form: current,
   draft,
   resumed,
   record,
@@ -45,6 +56,8 @@ export function FeatureForm({
 }: {
   dataset: DatasetMeta
   features: CachedFeature[]
+  /** The form to fill in instead of the one made from the schema. Null: it cannot be read here. */
+  form?: DeployedForm | null
   draft: Draft
   /** What was entered before, in a form that was not saved. */
   resumed?: SavedForm
@@ -61,7 +74,31 @@ export function FeatureForm({
   /** The feature that was saved, or null after a deletion. */
   onSaved: (id: string | null) => void
 }) {
-  // New features start with the schema's default values.
+  // A newer version that arrives meanwhile is for the next feature.
+  const [design] = useState(resumed ? resumed.form : current)
+  // Schema from the dataset definition; otherwise infer from cached rows.
+  const fields: FieldField[] = useMemo(() => {
+    let list: FieldField[] = dataset.schema?.length
+      ? dataset.schema
+      : Array.from(new Set(features.flatMap((f) => Object.keys(f.feature.properties ?? {})))).map(
+          (name) => ({ name })
+        )
+    list = list.filter((f) => !f.name.startsWith('_') && !f.relation)
+    // Hidden fields (field-level policy) are not editable.
+    if (dataset.fields) list = list.filter((f) => dataset.fields!.includes(f.name))
+    return list
+  }, [dataset, features])
+  const items = useMemo(
+    () =>
+      design
+        ? // Without the ones whose field was deleted, or is hidden by a policy.
+          itemsOf(design.definition, fields).filter(
+            (q) => !hasColumn(q.type) || fields.some((f) => f.name === q.column)
+          )
+        : itemsOfSchema(fields),
+    [design, fields]
+  )
+  // New features start with the default values, also of fields the form does not ask for.
   const [initial] = useState<Record<string, unknown>>(() =>
     draft.id
       ? draft.props
@@ -71,11 +108,15 @@ export function FeatureForm({
               .filter((f) => f.defaultValue !== undefined && f.defaultValue !== null)
               .map((f) => [f.name, f.defaultValue])
           ),
-          ...draft.props
+          ...(design && startValues(items)),
+          ...draft.props,
+          // The date of a copied feature is not the date of the new one.
+          ...(design && startValues(items.filter((q) => q.autofill)))
         }
   )
   const [values, setValues] = useState(resumed?.values ?? initial)
   const [photos, setPhotos] = useState<File[]>(resumed?.photos ?? [])
+  const [files, setFiles] = useState<Record<string, File[]>>(resumed?.files ?? {})
   const [error, setError] = useState<string | null>(null)
   /** The questions the last attempt to save complained about. */
   const [bad, setBad] = useState<string[]>([])
@@ -89,8 +130,26 @@ export function FeatureForm({
   // What an attempt that failed halfway already stored: trying again must not store it twice.
   const storedId = useRef<string | null>(resumed?.storedId ?? null)
   const attached = useRef(new Set<File>())
+  // What the feature has on the server or waiting to be sent, for the photos a form requires.
+  const known = draft.id ?? resumed?.storedId ?? null
+  const asksFiles = items.some((q) => isFile(q.type))
+  const [kept, setKept] = useState<Answers['kept']>(known ? 'unknown' : {})
+  useEffect(() => {
+    if (!known || !asksFiles) return
+    let alive = true
+    filesOf(dataset.id, known)
+      .then((k) => alive && setKept(k))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [dataset.id, known, asksFiles])
+  const answers: Answers = { values, files, kept }
   const dirty =
-    JSON.stringify(values) !== JSON.stringify(initial) || photos.length > 0 || !!shape?.canUndo
+    JSON.stringify(values) !== JSON.stringify(initial) ||
+    photos.length > 0 ||
+    Object.values(files).some((f) => f.length > 0) ||
+    !!shape?.canUndo
   const place = useContext(FormPlace)
   const form = useSavedForm(
     () =>
@@ -103,27 +162,17 @@ export function FeatureForm({
             draft,
             values,
             photos: photos.filter((p) => !attached.current.has(p)),
+            form: design,
+            files: Object.fromEntries(
+              Object.entries(files).map(([q, f]) => [q, f.filter((x) => !attached.current.has(x))])
+            ),
             step: shape?.canUndo ? shape.step : undefined,
             storedId: storedId.current
           }
         : null,
-    [values, photos, shape?.step],
+    [values, photos, files, shape?.step],
     resumed
   )
-
-  // Schema from the dataset definition; otherwise infer from cached rows.
-  const fields: FieldField[] = useMemo(() => {
-    let list: FieldField[] = dataset.schema?.length
-      ? dataset.schema
-      : Array.from(new Set(features.flatMap((f) => Object.keys(f.feature.properties ?? {})))).map(
-          (name) => ({ name })
-        )
-    list = list.filter((f) => !f.name.startsWith('_') && !f.relation)
-    // Hidden fields (field-level policy) are not editable.
-    if (dataset.fields) list = list.filter((f) => dataset.fields!.includes(f.name))
-    return list
-  }, [dataset, features])
-  const items = useMemo(() => itemsOfSchema(fields), [fields])
 
   const set = (k: string, v: unknown) => {
     setValues((p) => ({ ...p, [k]: v }))
@@ -138,7 +187,8 @@ export function FeatureForm({
   const save = async () => {
     if (busy.current) return
     const step = shape?.step
-    if (step && !isComplete(step.geometry))
+    if (step && !isComplete(step.geometry)) {
+      setBad(items.filter((q) => q.type === 'location').map((q) => q.id))
       return setError(
         step.geometry.type === 'Point'
           ? tx('Lokasi belum diatur. Ketuk “Tambah titik”.', 'No location yet. Tap “Add point”.')
@@ -146,13 +196,26 @@ export function FeatureForm({
             ? tx('Garis butuh minimal 2 titik.', 'A line needs at least 2 points.')
             : tx('Poligon butuh minimal 3 titik.', 'A polygon needs at least 3 points.')
       )
-    const problem = check(items, { values, files: {} })
+    }
+    const problem = check(items, answers)
     if (problem) {
       setBad(problem.bad)
       return setError(problem.why)
     }
+    const visible = visibleIds(items, answers)
+    const shownAtFirst = visibleIds(items, { values: initial, files: {}, kept })
+    const hidden = new Map(
+      items.filter((q) => hasColumn(q.type) && !visible.has(q.id)).map((q) => [q.key, q.id])
+    )
     const props: Record<string, unknown> = {}
     for (const f of fields) {
+      const unasked = hidden.get(f.name)
+      if (unasked) {
+        // An answer that no longer applies is cleared. One that was hidden from the start was
+        // given in another way, and stays.
+        if (draft.id ? shownAtFirst.has(unasked) : storedId.current) props[f.name] = null
+        continue
+      }
       const v = values[f.name]
       if (v === undefined) continue
       props[f.name] =
@@ -171,31 +234,39 @@ export function FeatureForm({
       if (step.accuracy !== null || values._gps_accuracy_m != null)
         props._gps_accuracy_m = step.accuracy
     if (!draft.id) props._collected_at = new Date().toISOString()
+    const version = design ? { _form_id: design.id, _form_version: design.version } : {}
     // Only what changed: the other values may have been changed by someone else meanwhile.
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-    const changed = draft.id
-      ? Object.fromEntries(Object.entries(props).filter(([k, v]) => !same(v, draft.props[k])))
-      : props
+    const news = (all: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(all).filter(([k, v]) => !same(v, draft.props[k])))
     const geometry = step?.geometry ?? draft.geometry
     const reshaped = !same(geometry, draft.geometry)
+    let changed = draft.id ? news(props) : { ...props, ...version }
+    if (draft.id && (reshaped || Object.keys(changed).length))
+      changed = { ...changed, ...news(version) }
+    const uploads: [File, string?][] = design
+      ? items
+          .filter((q) => isFile(q.type) && visible.has(q.id))
+          .flatMap((q) => (files[q.id] ?? []).map((f): [File, string] => [f, q.id]))
+      : photos.map((f) => [f])
     setBusy(true)
     setError(null)
     try {
-      const known = draft.id ?? storedId.current
+      const target = draft.id ?? storedId.current
       const id =
         draft.id && !reshaped && !Object.keys(changed).length
           ? draft.id
           : await saveFeature(
               dataset.id,
-              known,
+              target,
               draft.id && !reshaped ? null : geometry,
               changed,
               draft.seen
             )
       storedId.current = id
-      for (const p of photos) {
+      for (const [p, question] of uploads) {
         if (attached.current.has(p)) continue
-        await attach(dataset.id, id, p, p.name || `foto-${Date.now()}.jpg`)
+        await attach(dataset.id, id, p, p.name || `foto-${Date.now()}.jpg`, question)
         attached.current.add(p)
       }
       await form.finish()
@@ -232,7 +303,10 @@ export function FeatureForm({
   }
 
   // A complaint about the shape is out of date as soon as the shape changes.
-  useEffect(() => setError(null), [shape?.step?.geometry])
+  useEffect(() => {
+    setError(null)
+    setBad([])
+  }, [shape?.step?.geometry])
   const close = async () => {
     if (busy.current) return
     if (
@@ -248,6 +322,11 @@ export function FeatureForm({
     await form.finish()
     onClose()
   }
+
+  const asksPlace = items.some((q) => q.type === 'location')
+  const bar = shape && onPlace && onStartShape && dataset.canWrite && (
+    <GeometryBar shape={shape} disabled={saving} onPlace={onPlace} onStart={onStartShape} />
+  )
 
   return (
     <FieldSheet
@@ -265,7 +344,7 @@ export function FeatureForm({
                 ? tx('Ubah fitur', 'Edit feature')
                 : tx('Fitur baru', 'New feature')}
           </strong>
-          <span className="muted small">{dataset.title}</span>
+          <span className="muted small">{design?.title ?? dataset.title}</span>
         </>
       }
       action={
@@ -277,9 +356,15 @@ export function FeatureForm({
       }
     >
       {error && <div className="field-note err">{error}</div>}
-      {shape && onPlace && onStartShape && dataset.canWrite && (
-        <GeometryBar shape={shape} disabled={saving} onPlace={onPlace} onStart={onStartShape} />
+      {design === null && (
+        <div className="field-note">
+          {tx(
+            'Formulir untuk data ini tidak bisa dibuka, jadi form bawaan yang dipakai. Beri tahu pengelola.',
+            'The form for this data cannot be opened, so the generated one is used. Tell your manager.'
+          )}
+        </div>
       )}
+      {!asksPlace && bar}
       {fields.length === 0 && (
         <p className="muted small">
           {tx('Dataset tanpa skema atribut.', 'Dataset has no attribute schema.')}
@@ -287,13 +372,19 @@ export function FeatureForm({
       )}
       <Questions
         items={items}
-        answers={{ values, files: {} }}
+        answers={answers}
         bad={bad}
         disabled={!dataset.canWrite}
+        stored={(f) => attached.current.has(f)}
+        location={() => bar}
         onValue={set}
-        onFiles={() => {}}
+        onFiles={(q, list) => {
+          setFiles((p) => ({ ...p, [q]: list }))
+          setError(null)
+          setBad([])
+        }}
       />
-      {dataset.canWrite && (
+      {dataset.canWrite && !design && (
         <PhotoPicker files={photos} stored={(f) => attached.current.has(f)} onChange={setPhotos} />
       )}
       {(dataset.relations ?? []).map((r) =>
@@ -399,6 +490,7 @@ export function RelatedSection({
           <FeatureForm
             dataset={child}
             features={rows}
+            form={place?.forms?.[child.id]}
             draft={open.draft}
             resumed={open.resumed}
             record={relation.name}

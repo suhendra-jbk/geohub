@@ -70,6 +70,8 @@ export interface Answers {
   values: Record<string, unknown>
   /** By question. */
   files: Record<string, File[]>
+  /** How many files the feature has already, by question. `unknown`: not to be found out offline. */
+  kept?: Record<string, number> | 'unknown'
 }
 
 /** The questions of a form over the schema of its dataset, if there is one already. */
@@ -142,7 +144,9 @@ export { conditionsOf }
 const blank = (v: unknown) => v === undefined || v === null || v === ''
 
 export function isAnswered(q: Item, a: Answers): boolean {
-  return isFile(q.type) ? !!a.files[q.id]?.length : !blank(a.values[q.key])
+  if (!isFile(q.type)) return !blank(a.values[q.key])
+  // What cannot be checked must not stop anyone from saving.
+  return !!a.files[q.id]?.length || a.kept === 'unknown' || !!a.kept?.[q.id]
 }
 
 function same(q: Item, answer: unknown, value: unknown): boolean {

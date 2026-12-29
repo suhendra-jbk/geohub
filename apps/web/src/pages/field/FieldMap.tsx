@@ -676,11 +676,16 @@ export function FieldMap({
   const formPlace = useMemo(
     () =>
       sheet?.kind === 'form'
-        ? { deploymentId: d.id, layerId: sheet.layerId }
+        ? { deploymentId: d.id, layerId: sheet.layerId, forms: d.forms }
         : sheet?.kind === 'feature'
-          ? { deploymentId: d.id, layerId: sheet.hit.layerId, open: sheet.open }
+          ? {
+              deploymentId: d.id,
+              layerId: sheet.hit.layerId,
+              forms: d.forms,
+              open: sheet.open
+            }
           : null,
-    [d.id, sheet]
+    [d.id, d.forms, sheet]
   )
   const hitLayer = hit ? layers.find((l) => l.id === hit.layerId) : undefined
   const close = () => setSheet(null)
@@ -899,6 +904,7 @@ export function FieldMap({
             key={sheet.n}
             dataset={sheet.dataset}
             features={sheet.rows}
+            form={d.forms?.[sheet.dataset.id]}
             draft={sheet.draft}
             resumed={sheet.resumed}
             shape={shape}
