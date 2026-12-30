@@ -6,9 +6,21 @@ import { RotateCcw } from 'lucide-react'
 import { colorScale } from '@geomatico/maplibre-cog-protocol'
 import type { LayerItem, LayerTerrain, RasterStyle } from '../../types/map'
 import { RASTER_RAMPS, rampDefaults, rasterStyleOf, supportsRamp } from '../../lib/rasterStyle'
-import { supportsTerrain } from '../../lib/scene3d'
+import { compassPoint, DEFAULT_SUN, supportsTerrain } from '../../lib/scene3d'
 import { tx } from '../../i18n'
 import { PalettePicker, Range, Row, Section, Seg, Toggle } from './controls'
+
+/** Clockwise from north, as `compassPoint` counts. */
+const COMPASS = [
+  () => tx('utara', 'north'),
+  () => tx('timur laut', 'north-east'),
+  () => tx('timur', 'east'),
+  () => tx('tenggara', 'south-east'),
+  () => tx('selatan', 'south'),
+  () => tx('barat daya', 'south-west'),
+  () => tx('barat', 'west'),
+  () => tx('barat laut', 'north-west')
+]
 
 /** A CSS gradient previewing a ramp. */
 function rampGradient(ramp: string, continuous: boolean, reverse: boolean): string {
@@ -44,6 +56,7 @@ export function RasterStyleTab({
     v.trim() === '' || Number.isNaN(Number(v)) ? fallback : Number(v)
   const terrain: LayerTerrain = layer.terrain ?? { enabled: false, exaggeration: 1 }
   const setTerrain = (p: Partial<LayerTerrain>) => onChange({ terrain: { ...terrain, ...p } })
+  const sun = terrain.sun ?? DEFAULT_SUN
   const pseudo = canRamp && s.render === 'pseudocolor'
 
   return (
@@ -241,12 +254,27 @@ export function RasterStyleTab({
                 onChange={(shade) => setTerrain({ shade })}
                 label={tx('Bayangan lereng', 'Shaded slopes')}
               />
+              <Row
+                label={
+                  tx('Arah sinar matahari: dari ', 'Sunlight: from the ') +
+                  COMPASS[compassPoint(sun)]()
+                }
+              >
+                <Range
+                  value={sun}
+                  min={0}
+                  max={345}
+                  step={15}
+                  unit="°"
+                  onChange={(sun) => setTerrain({ sun })}
+                />
+              </Row>
             </>
           )}
           <p className="lp-hint block">
             {tx(
-              'Nilai raster dibaca sebagai meter. Perbesaran juga berlaku untuk bangunan 3D. Peta memakai satu permukaan: layer teratas yang terlihat.',
-              'The values of the raster are read as metres. The exaggeration also applies to 3D buildings. A map has one ground: the topmost visible layer.'
+              'Nilai raster dibaca sebagai meter. Perbesaran dan sinar matahari juga berlaku untuk bangunan 3D. Peta memakai satu permukaan: layer teratas yang terlihat.',
+              'The values of the raster are read as metres. The exaggeration and the sunlight also apply to 3D buildings. A map has one ground: the topmost visible layer.'
             )}
           </p>
         </Section>

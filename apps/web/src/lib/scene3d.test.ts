@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createExpression } from '@maplibre/maplibre-gl-style-spec'
 import type { LayerItem } from '../types/map'
 import {
+  compassPoint,
   encodeElevation,
   extrusionOf,
   fillOutside,
@@ -99,6 +100,10 @@ describe('terrain', () => {
     expect([...px.slice(0, 4)]).toEqual(inside)
     expect(-10_000 + (px[4] * 65536 + px[5] * 256 + px[6]) * 0.1).toBeCloseTo(0, 5)
     expect(px[7]).toBe(255)
+  })
+
+  it('names the direction of the sun', () => {
+    expect([0, 15, 45, 90, 180, 315, 330, 345].map(compassPoint)).toEqual([0, 0, 1, 2, 4, 7, 7, 0])
   })
 
   it('leaves nothing raised for paper and the field', () => {
