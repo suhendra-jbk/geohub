@@ -1,7 +1,8 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { FieldInfo, FieldType } from '../../lib/layerView'
 import { tx } from '../../i18n'
+import { NumberBox } from '../ui/NumberBox'
 
 export function Section({
   title,
@@ -25,6 +26,9 @@ export function Section({
   )
 }
 
+/** The label of the row, for the second control in it: a <label> names only the first. */
+const RowLabel = createContext('')
+
 export function Row({
   label,
   children,
@@ -41,7 +45,9 @@ export function Row({
   return (
     <Tag className="lp-row" {...(group ? { role: 'group', 'aria-label': label } : {})}>
       <span className="lp-row-label">{label}</span>
-      <div className="lp-row-ctrl">{children}</div>
+      <div className="lp-row-ctrl">
+        <RowLabel.Provider value={label}>{children}</RowLabel.Provider>
+      </div>
       {hint && <span className="lp-hint">{hint}</span>}
     </Tag>
   )
@@ -220,6 +226,7 @@ export function ColorInput({
   )
 }
 
+/** A slider with its number, which can be typed for a value between the steps. */
 export function Range({
   value,
   min,
@@ -235,20 +242,19 @@ export function Range({
   onChange: (v: number) => void
   unit?: string
 }) {
+  const label = useContext(RowLabel) || tx('Nilai', 'Value')
   return (
     <div className="lp-range">
       <input
         type="range"
+        aria-label={label}
         min={min}
         max={max}
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
       />
-      <span className="lp-range-val">
-        {Number.isInteger(step) ? value : value.toFixed(step < 0.1 ? 2 : 1)}
-        {unit}
-      </span>
+      <NumberBox {...{ value, min, max, step, unit, label, onChange }} />
     </div>
   )
 }

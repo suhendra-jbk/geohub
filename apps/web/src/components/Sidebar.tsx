@@ -9,14 +9,17 @@ import {
   ZoomIn,
   Table2,
   SlidersHorizontal,
-  Filter as FilterIcon
+  Filter as FilterIcon,
+  GripVertical
 } from 'lucide-react'
 import { LayerItem, GeoDataset } from '../types/map'
 import { assetToDataset } from '../services/datasets'
 import { searchAssets, isTable, type AssetQuery } from '../services/api'
 import { useLanguage, tx } from '../i18n'
+import { NumberBox } from './ui/NumberBox'
 import { LayerLegend, LayerSymbol } from './LayerLegend'
-import { filterActive, layerFeatures } from '../lib/layerView'
+import { filterActive, geometryLabel, layerFeatures } from '../lib/layerView'
+import { useDragSort } from '../lib/useDragSort'
 import type { LayerTab } from './layer-panel/LayerPanel'
 import { AssetTypeIcon, Pager, usePages, type IconType } from './ui'
 import { Loading } from './ui/Loading'
@@ -26,7 +29,7 @@ interface SidebarProps {
   onToggleLayerVisibility: (layerId: string) => void
   onChangeLayerOpacity: (layerId: string, opacity: number) => void
   onRemoveLayer: (layerId: string) => void
-  onMoveLayer: (layerId: string, direction: 'up' | 'down') => void
+  onMoveLayer: (layerId: string, index: number) => void
   onZoomToLayer: (layerId: string) => void
   selectedLayerId: string | null
   onSelectLayer: (layerId: string) => void
@@ -117,6 +120,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [catalogSort, setCatalogSort] = useState<NonNullable<AssetQuery['sort']>>('modified')
   const [catalog, setCatalog] = useState<GeoDataset[]>([])
   const [catalogLoading, setCatalogLoading] = useState(true)
+  /** The layers that show more than their name. */
+  const [unfolded, setUnfolded] = useState<string[]>([])
+  const sort = useDragSort(
+    layers.map((l) => l.id),
+    onMoveLayer
+  )
   const isCollapsed = !open
   const { t } = useLanguage()
 
@@ -203,14 +212,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: ChevronUp,
       title: t('sidebar.actionUpTitle'),
       disabled: index === 0,
-      run: () => onMoveLayer(layer.id, 'up')
+      run: () => onMoveLayer(layer.id, index - 1)
     },
     {
       key: 'down',
       icon: ChevronDown,
       title: t('sidebar.actionDownTitle'),
       disabled: index === layers.length - 1,
-      run: () => onMoveLayer(layer.id, 'down')
+      run: () => onMoveLayer(layer.id, index + 1)
     },
     {
       key: 'remove',
@@ -331,22 +340,52 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="layers-list">
+                  <div className="layers-list" {...sort.list}>
                     {layers.map((layer, index) => {
                       const isCog = layer.itemType === 'raster'
                       const featureCount = layer.data?.features?.length || 0
                       const filtered = filterActive(layer.filter)
                       const shownCount = filtered ? layerFeatures(layer).shown.length : featureCount
                       const selected = selectedLayerId === layer.id
+                      const full = unfolded.includes(layer.id)
+                      const { className: moving, style } = sort.item(index)
+                      const fold = full
+                        ? tx('Tutup rincian {l}', 'Hide details of {l}', { l: layer.name })
+                        : tx('Buka rincian {l}', 'Show details of {l}', { l: layer.name })
                       return (
                         <div
                           key={layer.id}
-                          className={`layer-card ${layer.visible ? '' : 'layer-hidden'} ${editingTargetLayerId === layer.id ? 'editing-target-card' : ''} ${selected ? 'layer-selected' : ''}`}
+                          className={`layer-card ${layer.visible ? '' : 'layer-hidden'} ${editingTargetLayerId === layer.id ? 'editing-target-card' : ''} ${selected ? 'layer-selected' : ''} ${moving}`}
+                          style={style}
                           onClick={() => onSelectLayer(layer.id)}
                           aria-current={selected || undefined}
                         >
                           {/* Card Top Row */}
-                          <div className="layer-card-top">
+                          <div className="layer-card-top" data-drag>
+                            <button
+                              type="button"
+                              className="layer-grip"
+                              data-grip
+                              title={tx('Geser untuk mengubah urutan', 'Drag to change the order')}
+                              aria-label={tx(
+                                'Urutan {l}: {a} dari {b}. Panah atas atau bawah memindahkannya.',
+                                'Order of {l}: {a} of {b}. The up and down arrows move it.',
+                                { l: layer.name, a: index + 1, b: layers.length }
+                              )}
+                              onClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => {
+                                const by = { ArrowUp: -1, ArrowDown: 1 }[e.key]
+                                if (!by) return
+                                e.preventDefault()
+                                if (!layers[index + by]) return
+                                const grip = e.currentTarget
+                                onMoveLayer(layer.id, index + by)
+                                // Moving it on the page may take the focus away.
+                                setTimeout(() => grip.focus())
+                              }}
+                            >
+                              <GripVertical size={14} strokeWidth={1.75} />
+                            </button>
                             <LayerSymbol layer={layer} />
 
                             <div
@@ -361,12 +400,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 {layer.name}
                               </div>
                               <div className="layer-meta">
-                                <span
-                                  className={`geom-badge badge-${layer.geometryType.toLowerCase()}`}
-                                >
-                                  {isCog ? 'RASTER' : layer.geometryType}
-                                </span>
-                                {!isCog && (
+                                <span>{isCog ? 'Raster' : geometryLabel(layer.geometryType)}</span>
+                                {full && !isCog && (
                                   <span className="feat-count">
                                     {filtered
                                       ? tx('{a}/{b} fitur', '{a}/{b} features', {
@@ -376,7 +411,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                       : t('sidebar.featureCount', { n: featureCount })}
                                   </span>
                                 )}
-                                {filtered && (
+                                {full && filtered && (
                                   <button
                                     className="layer-flag"
                                     title={tx(
@@ -391,7 +426,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                     <FilterIcon size={11} strokeWidth={2} />
                                   </button>
                                 )}
-                                {layer.isLive && <span className="live-pulse">LIVE</span>}
+                                {full && layer.isLive && <span className="live-pulse">LIVE</span>}
                               </div>
                             </div>
                             <label
@@ -410,44 +445,75 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               />
                               <span className="lp-switch" aria-hidden />
                             </label>
+                            <button
+                              type="button"
+                              className="lp-icon layer-fold"
+                              title={fold}
+                              aria-label={fold}
+                              aria-expanded={full}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setUnfolded((ids) =>
+                                  full ? ids.filter((x) => x !== layer.id) : [...ids, layer.id]
+                                )
+                              }}
+                            >
+                              <ChevronDown size={16} strokeWidth={1.75} />
+                            </button>
                           </div>
 
-                          {/* Opacity Control */}
-                          <div className="layer-card-opacity">
-                            <span>{tx('Opasitas', 'Opacity')}</span>
-                            <input
-                              type="range"
-                              min="0"
-                              max="1"
-                              step="0.05"
-                              value={layer.opacity}
-                              onChange={(e) =>
-                                onChangeLayerOpacity(layer.id, parseFloat(e.target.value))
-                              }
-                              aria-label={tx('Opasitas {l}', 'Opacity of {l}', { l: layer.name })}
-                            />
-                            <output>{Math.round(layer.opacity * 100)}%</output>
-                          </div>
+                          {full && (
+                            <>
+                              {/* Opacity Control */}
+                              <div className="layer-card-opacity">
+                                <span>{tx('Opasitas', 'Opacity')}</span>
+                                <input
+                                  type="range"
+                                  min="0"
+                                  max="1"
+                                  step="0.05"
+                                  value={layer.opacity}
+                                  onChange={(e) =>
+                                    onChangeLayerOpacity(layer.id, parseFloat(e.target.value))
+                                  }
+                                  aria-label={tx('Opasitas {l}', 'Opacity of {l}', {
+                                    l: layer.name
+                                  })}
+                                />
+                                <NumberBox
+                                  label={tx('Opasitas {l}, persen', 'Opacity of {l}, percent', {
+                                    l: layer.name
+                                  })}
+                                  value={Math.round(layer.opacity * 100)}
+                                  min={0}
+                                  max={100}
+                                  step={5}
+                                  unit="%"
+                                  onChange={(v) => onChangeLayerOpacity(layer.id, v / 100)}
+                                />
+                              </div>
 
-                          <LayerLegend layer={layer} compact />
+                              <LayerLegend layer={layer} compact />
 
-                          {/* Layer Actions Toolbar */}
-                          <div className="layer-card-actions">
-                            {actionsOf(layer, index).map((a) => (
-                              <button
-                                key={a.key}
-                                type="button"
-                                className={`lp-icon card-action ${a.on ? 'on' : ''} ${a.danger ? 'danger' : ''}`}
-                                onClick={a.run}
-                                disabled={a.disabled}
-                                title={a.title}
-                                aria-label={a.title}
-                                aria-pressed={a.on}
-                              >
-                                <a.icon size={16} strokeWidth={1.75} />
-                              </button>
-                            ))}
-                          </div>
+                              {/* Layer Actions Toolbar */}
+                              <div className="layer-card-actions">
+                                {actionsOf(layer, index).map((a) => (
+                                  <button
+                                    key={a.key}
+                                    type="button"
+                                    className={`lp-icon card-action ${a.on ? 'on' : ''} ${a.danger ? 'danger' : ''}`}
+                                    onClick={a.run}
+                                    disabled={a.disabled}
+                                    title={a.title}
+                                    aria-label={a.title}
+                                    aria-pressed={a.on}
+                                  >
+                                    <a.icon size={16} strokeWidth={1.75} />
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          )}
                         </div>
                       )
                     })}
@@ -535,7 +601,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </span>
                             {kind === 'dataset' && (
                               <span className={`geom-badge badge-${ds.geometryType.toLowerCase()}`}>
-                                {ds.geometryType}
+                                {geometryLabel(ds.geometryType)}
                               </span>
                             )}
                             {ds.serviceType && <span className="geom-badge">{ds.serviceType}</span>}

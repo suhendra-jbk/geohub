@@ -40,6 +40,14 @@ export interface FieldInfo {
   dataType?: string
 }
 
+/** What a layer holds, in words. */
+export function geometryLabel(type: string): string {
+  if (type.includes('Point')) return tx('Titik', 'Point')
+  if (type.includes('Line')) return tx('Garis', 'Line')
+  if (type.includes('Polygon')) return tx('Poligon', 'Polygon')
+  return type
+}
+
 const INTERNAL = /^__/
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/
 

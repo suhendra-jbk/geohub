@@ -9,6 +9,7 @@ import {
   flatLayers,
   guessExtrusion,
   heightExpression,
+  sunAngle,
   supportsTerrain,
   terrainLayer
 } from './scene3d'
@@ -104,6 +105,18 @@ describe('terrain', () => {
 
   it('names the direction of the sun', () => {
     expect([0, 15, 45, 90, 180, 315, 330, 345].map(compassPoint)).toEqual([0, 0, 1, 2, 4, 7, 7, 0])
+  })
+
+  it('finds the direction of a point around the centre', () => {
+    const points = [
+      [0, -9],
+      [9, -9],
+      [9, 0],
+      [0, 9],
+      [-9, 0],
+      [-1, -99]
+    ]
+    expect(points.map(([x, y]) => sunAngle(x, y, 5))).toEqual([0, 45, 90, 180, 270, 0])
   })
 
   it('leaves nothing raised for paper and the field', () => {

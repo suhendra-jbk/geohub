@@ -6,21 +6,10 @@ import { RotateCcw } from 'lucide-react'
 import { colorScale } from '@geomatico/maplibre-cog-protocol'
 import type { LayerItem, LayerTerrain, RasterStyle } from '../../types/map'
 import { RASTER_RAMPS, rampDefaults, rasterStyleOf, supportsRamp } from '../../lib/rasterStyle'
-import { compassPoint, DEFAULT_SUN, supportsTerrain } from '../../lib/scene3d'
+import { DEFAULT_SUN, supportsTerrain } from '../../lib/scene3d'
 import { tx } from '../../i18n'
 import { PalettePicker, Range, Row, Section, Seg, Toggle } from './controls'
-
-/** Clockwise from north, as `compassPoint` counts. */
-const COMPASS = [
-  () => tx('utara', 'north'),
-  () => tx('timur laut', 'north-east'),
-  () => tx('timur', 'east'),
-  () => tx('tenggara', 'south-east'),
-  () => tx('selatan', 'south'),
-  () => tx('barat daya', 'south-west'),
-  () => tx('barat', 'west'),
-  () => tx('barat laut', 'north-west')
-]
+import { SunDial } from './SunDial'
 
 /** A CSS gradient previewing a ramp. */
 function rampGradient(ramp: string, continuous: boolean, reverse: boolean): string {
@@ -254,20 +243,8 @@ export function RasterStyleTab({
                 onChange={(shade) => setTerrain({ shade })}
                 label={tx('Bayangan lereng', 'Shaded slopes')}
               />
-              <Row
-                label={
-                  tx('Arah sinar matahari: dari ', 'Sunlight: from the ') +
-                  COMPASS[compassPoint(sun)]()
-                }
-              >
-                <Range
-                  value={sun}
-                  min={0}
-                  max={345}
-                  step={15}
-                  unit="°"
-                  onChange={(sun) => setTerrain({ sun })}
-                />
+              <Row label={tx('Arah sinar matahari', 'Direction of the sunlight')} group>
+                <SunDial value={sun} onChange={(sun) => setTerrain({ sun })} />
               </Row>
             </>
           )}

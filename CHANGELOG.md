@@ -14,6 +14,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - Print map: drag the map in the preview, or use the arrow keys, to place it on the sheet.
 
 ### Changed
+- Map Studio: a layer in the layer panel shows its symbol, name, type and switch, and unfolds for the rest. Layers are put in order by dragging them; the arrow keys on the grip do the same.
+- Map Studio: the number beside a slider can be typed, also for a value between its steps.
 - API: an API key in the URL (`?access_token=ghk_…`) is refused with a 401. Scripts that did this have to send the header `Authorization: Bearer ghk_…`. The web app and the QGIS plugin are not affected.
 - After 20 wrong API keys in a minute from one address, more wrong keys from there get a 429. Keys that work are not held up.
 - The audit log shows when a revoked or expired API key is still being used, with its owner and the IP address.

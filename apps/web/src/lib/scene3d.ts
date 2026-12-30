@@ -68,6 +68,10 @@ export const DEFAULT_SUN = 315
 /** The nearest of the eight compass points, as an index clockwise from north. */
 export const compassPoint = (degrees: number): number => Math.round((degrees % 360) / 45) % 8
 
+/** The direction, clockwise from north, of a point right of and below the centre; in steps. */
+export const sunAngle = (x: number, y: number, step: number): number =>
+  (Math.round((Math.atan2(x, -y) * 180) / Math.PI / step) * step + 360) % 360
+
 /**
  * One pixel of a DEM as MapLibre reads elevations (Mapbox Terrain-RGB: 0.1 m steps from -10,000 m).
  * Heights count from the lowest point of the DEM, because the ground outside it is at 0: a site at
