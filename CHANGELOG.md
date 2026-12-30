@@ -7,7 +7,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 ### Added
 - Map Studio: print a map to PDF or PNG, on A4 or A3, at a fixed scale, with a title, legend, scale bar and north arrow.
 - WFS 2.0 output (read-only) at `/ogc/wfs`, for ArcGIS and older desktop GIS that cannot read OGC API Features. `/ogc/wfs/{dataset id}` is the same service with one dataset. Sharing and the row and column policies apply as everywhere else.
-- Desktop programs that only know a user name and a password can sign in to WFS with an API key as the password.
+- Desktop programs that only know a user name and a password can sign in to WFS with a read-only API key as the password.
 - The page of a dataset has a tab *Integrations* with the URLs for other programs, and how to use each of them.
 - Public maps and apps can be embedded in other sites. *Embed* on their page gives the code and tells which of their data is not public. `GEOHUB_EMBED_ORIGINS` limits the sites that may do so.
 - The public page of a map shows the map, with its legend and pop-ups.

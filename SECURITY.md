@@ -65,7 +65,7 @@ Each rule has a `principal` (any / authenticated / user / team / role≥), a `ro
 
 ## 4a. API keys over WFS
 
-Desktop WFS clients can only send a user name and a password, so `/ogc/wfs` also takes an API key as the password of HTTP Basic. The user name is ignored and account passwords are refused, so two-step verification cannot be bypassed. No other route accepts Basic: browsers repeat Basic credentials on their own, which would let another site write as the user. `/ogc/wfs` only reads. Give such programs a read-only key.
+Desktop WFS clients can only send a user name and a password, so `/ogc/wfs` also takes a **read-only** API key as the password of HTTP Basic. A key that can write is refused: these programs keep the password in connection and project files, which get shared, and the same key would open the write routes of the API. The user name is ignored and account passwords are refused, so two-step verification cannot be bypassed. No other route accepts Basic: browsers repeat Basic credentials on their own, which would let another site write as the user. `/ogc/wfs` only reads.
 
 ## 5. Object storage
 

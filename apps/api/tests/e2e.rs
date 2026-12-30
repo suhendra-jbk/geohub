@@ -2414,6 +2414,16 @@ async fn wfs_output() {
     assert_eq!(basic(&format!("/ogc/wfs?{caps}"), "ghk_wrong").await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(basic(&format!("/ogc/wfs?{caps}"), "worker-password-1").await.0, StatusCode::UNAUTHORIZED, "not the account password");
     assert_eq!(basic("/api/me", key).await.0, StatusCode::UNAUTHORIZED, "Basic is for WFS only");
+    let session = worker.token.as_deref().unwrap();
+    assert_eq!(basic(&format!("/ogc/wfs?{caps}"), session).await.0, StatusCode::UNAUTHORIZED, "not the token of a session");
+    let (s, rw) =
+        worker.post("/api/me/api-keys", json!({ "name": format!("wfs-rw-{run}"), "read_only": false, "expires_in_days": 1 })).await;
+    assert_eq!(s, StatusCode::OK, "{rw}");
+    let rw = rw["key"].as_str().unwrap();
+    let (s, _, body) = basic(&format!("/ogc/wfs/{ds}?{caps}"), rw).await;
+    assert!(s == StatusCode::FORBIDDEN && body.contains("read-only API key"), "a key that can write is refused: {s} {body}");
+    let bearer = anon.http.get(format!("{base}/ogc/wfs/{ds}?{caps}")).bearer_auth(rw);
+    assert_eq!(wfs(bearer).await.0, StatusCode::OK, "as a Bearer token it still reads");
 
     // ---- schema: hidden columns are not named
     let op = |r: &str| format!("/ogc/wfs?service=WFS&version=2.0.0&request={r}&typeNames=geohub:{name}");

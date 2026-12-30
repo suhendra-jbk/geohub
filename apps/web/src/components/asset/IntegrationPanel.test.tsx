@@ -18,7 +18,7 @@ it('explains the API key only when the dataset needs one', async () => {
   const closed = (await show('org')).textContent!
   expect(closed).toContain('perlu API key')
   expect(closed).toContain('curl -H "Authorization: Bearer API_KEY" "')
-  expect(closed).toContain('API key sebagai kata sandi')
+  expect(closed).toContain('API key hanya-baca sebagai kata sandi')
 
   const open = (await show('public')).textContent!
   expect(open).toContain('tanpa API key')

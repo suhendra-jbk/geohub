@@ -133,8 +133,8 @@ export function IntegrationPanel({ asset }: { asset: PortalAsset }) {
           {!isPublic && (
             <li>
               {tx(
-                'Saat diminta masuk, isi API key sebagai kata sandi. Nama pengguna boleh apa saja; kata sandi akun GeoHub tidak diterima.',
-                'When asked to sign in, enter the API key as the password. Any user name will do; the password of your GeoHub account is not accepted.'
+                'Saat diminta masuk, isi API key hanya-baca sebagai kata sandi. Nama pengguna boleh apa saja. Key baca-tulis dan kata sandi akun GeoHub tidak diterima.',
+                'When asked to sign in, enter a read-only API key as the password. Any user name will do. A read-write key and the password of your GeoHub account are not accepted.'
               )}
             </li>
           )}

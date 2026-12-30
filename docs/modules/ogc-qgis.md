@@ -49,7 +49,7 @@ See [SECURITY.md §6](../../SECURITY.md#6-ogc-proxy-anti-ssrf).
 - **Schema:** the fields of the dataset schema that the caller may read. Without a schema, the columns found in the rows, as text. A value that does not fit the type of its field is left out, because one wrong value makes a client refuse the whole answer.
 - **Coordinate systems:** EPSG:4326 (default), EPSG:3857 and CRS84. The URN `urn:ogc:def:crs:EPSG::4326` is latitude first, as the standard says; `EPSG:4326` is longitude first, as most programs expect.
 - **Policies** are those of OGC API Features: same functions, same row predicate and column mask, same rate limit.
-- **Signing in:** an API key as the password of HTTP Basic, with any user name, or `Authorization: Bearer`. Account passwords are refused. Basic works on this route only, see [SECURITY.md §4a](../../SECURITY.md#4a-api-keys-over-wfs).
+- **Signing in:** a read-only API key as the password of HTTP Basic, with any user name, or `Authorization: Bearer`. Over Basic, a key that can write gets a 403 that says so, and account passwords are refused. Basic works on this route only, see [SECURITY.md §4a](../../SECURITY.md#4a-api-keys-over-wfs).
 - Many programs send the password only after the server asks for it. `/ogc/wfs` answers anonymous callers with the public datasets and does not ask, so **use `/ogc/wfs/{id}` for a dataset that is not public**: it answers 401 until a key is sent, and also for an id that does not exist.
 
 ### QGIS plugin contract
