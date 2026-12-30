@@ -4,6 +4,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-30
+
 ### Added
 - Map Studio: print a map to PDF or PNG, on A4 or A3, at a fixed scale, with a title, legend, scale bar and north arrow.
 - Public maps and apps can be embedded in other sites. *Embed* on their page gives the code and tells which of their data is not public. `GEOHUB_EMBED_ORIGINS` limits the sites that may do so.
@@ -360,7 +362,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - App Builder with templates and 21 widgets.
 - Light and dark themes.
 
-[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/suhendra0812/geohub/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/suhendra0812/geohub/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/suhendra0812/geohub/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/suhendra0812/geohub/compare/v0.18.0...v0.19.0
