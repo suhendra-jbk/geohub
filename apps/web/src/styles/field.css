@@ -405,6 +405,11 @@
   margin: 0 auto;
   pointer-events: none;
 }
+/* On a map the sheet is at the bottom; the other screens have their buttons at the top. */
+.low-toasts .field-toasts {
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom) + var(--space-3));
+}
 .field-toasts .field-note {
   margin-bottom: var(--space-2);
   box-shadow: var(--shadow-md);

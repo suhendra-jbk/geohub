@@ -11,17 +11,21 @@ import {
   Save,
   Send,
   Settings2,
+  Smartphone,
   Undo2
 } from 'lucide-react'
 import { ApiError, fetchAsset } from '../../services/api'
 import { fetchForm, publishForm, saveFormDraft, type FormInfo } from '../../services/api/forms'
-import type { PortalAsset } from '../../types/portal'
+import { can, type PortalAsset } from '../../types/portal'
+import { useAuth } from '../../auth'
 import { copyOf, insertAfter, moveTo, newQuestion, problems as problemsOf } from '../../forms/draft'
 import type { Definition, Kind } from '../../forms/model'
 import { useHistory } from '../../lib/useHistory'
 import { useMedia } from '../../lib/useMedia'
 import { confirmDialog } from '../../components/dialogs'
 import { errMsg } from '../../components/asset/AssetPanels'
+import { SendToFieldDialog } from '../../components/asset/SendToFieldDialog'
+import { Modal } from '../../components/ui/Modal'
 import { Loading } from '../../components/ui/Loading'
 import { ThemeCycleButton } from '../../theme'
 import { tx } from '../../i18n'
@@ -59,6 +63,9 @@ export function FormBuilderPage() {
   const [stale, setStale] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
+  /** `offer`: just published for the first time, so no officer has it yet. */
+  const [sending, setSending] = useState<'offer' | 'send' | null>(null)
+  const { user } = useAuth()
   const [toast, setToast] = useState<string | null>(null)
   /** Keys for the selected question; needs what is on screen, so it is set below. */
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -135,7 +142,7 @@ export function FormBuilderPage() {
   }, [dirty])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (publishing) return
+      if (publishing || sending) return
       if (!(e.ctrlKey || e.metaKey)) return onKey.current(e)
       const k = e.key.toLowerCase()
       if (k === 's') {
@@ -150,7 +157,7 @@ export function FormBuilderPage() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [saveNow, h, publishing])
+  }, [saveNow, h, publishing, sending])
 
   if (error)
     return (
@@ -170,6 +177,8 @@ export function FormBuilderPage() {
     return <Loading size="page" label={tx('Memuat formulir…', 'Loading form…')} />
 
   const target = dataset && targetOf(dataset)
+  const mayCreate = can(user, 'content:create') // a collection is an asset of its own
+  const sendable = !!form.published && form.dataset_state === 'ok' && mayCreate
   const before = form.published?.definition ?? null
   const problems = problemsOf(d, target, before)
   const blocked = form.dataset_state === 'deleted' || form.dataset_state === 'no_access'
@@ -226,6 +235,7 @@ export function FormBuilderPage() {
       const f = await publishForm(id, revision, into)
       await take(f)
       setPublishing(false)
+      if (!form.published && mayCreate) return setSending('offer')
       say(tx('Versi {v} terbit', 'Version {v} published', { v: f.published?.version ?? 1 }))
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 409)) throw e
@@ -437,6 +447,7 @@ export function FormBuilderPage() {
                 definition={d}
                 problems={problems}
                 onSelect={setSelected}
+                onSend={sendable ? () => setSending('send') : undefined}
                 onClose={() => show('right', false)}
               />
             )}
@@ -461,6 +472,35 @@ export function FormBuilderPage() {
           }}
           onPublish={publish}
           onClose={() => setPublishing(false)}
+        />
+      )}
+      {sending === 'offer' && (
+        <Modal
+          title={tx('Formulir sudah terbit', 'The form is published')}
+          onClose={() => setSending(null)}
+        >
+          <p>
+            {tx(
+              'Petugas baru bisa mengisinya setelah formulir ini ada di sebuah koleksi GeoHub Field.',
+              'Officers can fill it in once this form is in a GeoHub Field collection.'
+            )}
+          </p>
+          <div className="fm-dialog-foot">
+            <button type="button" className="gh-btn ghost" onClick={() => setSending(null)}>
+              {tx('Nanti saja', 'Later')}
+            </button>
+            <button type="button" className="gh-btn" onClick={() => setSending('send')}>
+              <Smartphone size={15} strokeWidth={1.75} />{' '}
+              {tx('Kirim ke GeoHub Field', 'Send to GeoHub Field')}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {sending === 'send' && form.dataset_id && (
+        <SendToFieldDialog
+          form={asset}
+          datasetId={form.dataset_id}
+          onClose={() => setSending(null)}
         />
       )}
       {toast && (

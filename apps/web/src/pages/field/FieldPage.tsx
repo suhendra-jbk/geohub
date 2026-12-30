@@ -232,7 +232,7 @@ export function FieldPage() {
 
   const home = !activeId && !showIssues && !showUnsent && !showAccount
   return (
-    <div className="field-root">
+    <div className="field-root low-toasts">
       <header className="field-header">
         {!home ? (
           <>
