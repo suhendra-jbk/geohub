@@ -131,6 +131,8 @@ export interface ApiKeyInfo {
   expires_at: string | null
   last_used_at: string | null
   created_at: string
+  /** Integration keys only. No title: the dataset is no longer shared with you. */
+  datasets: { id: string; title: string | null }[] | null
 }
 
 export const listSessions = () => get<SessionInfo[]>('/api/me/sessions')
@@ -142,6 +144,9 @@ export const createApiKey = (name: string, readOnly: boolean, days: number) =>
     read_only: readOnly,
     expires_in_days: days
   })
+/** A key that only reads these datasets, through OGC API Features and WFS. */
+export const createIntegrationKey = (name: string, datasets: string[], days: number) =>
+  send<{ key: string }>('POST', '/api/me/api-keys', { name, datasets, expires_in_days: days })
 export const revokeApiKey = (id: string) => send('DELETE', `/api/me/api-keys/${id}`)
 export const changePassword = (current: string, next: string) =>
   send('POST', '/api/me/password', { current_password: current, new_password: next })

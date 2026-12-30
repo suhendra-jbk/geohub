@@ -18,6 +18,7 @@ export {
   revokeSession,
   listApiKeys,
   createApiKey,
+  createIntegrationKey,
   revokeApiKey,
   changePassword,
   needsMfa,

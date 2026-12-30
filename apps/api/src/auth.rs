@@ -206,7 +206,7 @@ fn bearer(parts: &Parts) -> Option<String> {
 
 /// The password of a Basic `Authorization` header. Desktop WFS clients can only send a user name
 /// and a password, so they send an API key as the password. Those programs keep it in project files
-/// that get shared, so it has to be a read-only key (see [`resolve`]). Not for other routes: a
+/// that get shared, so it has to be an integration key (see [`resolve`]). Not for other routes: a
 /// browser repeats Basic credentials on its own, which would let other sites write as the user.
 fn basic_password(header: &str) -> Option<String> {
     let (scheme, value) = header.split_once(' ')?;
@@ -247,22 +247,30 @@ async fn resolve(parts: &Parts, state: &AppState) -> Result<Option<Principal>> {
     }
 
     let (user_id, credential) = if let Some(_rest) = token.strip_prefix(API_KEY_PREFIX) {
-        let row: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
+        let row: Option<(Uuid, Uuid, bool, Option<Vec<Uuid>>)> = sqlx::query_as(
             "UPDATE api_keys SET last_used_at = now()
               WHERE key_hash = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
-              RETURNING id, user_id, read_only",
+              RETURNING id, user_id, read_only,
+                        CASE WHEN scope <> 'full' THEN ARRAY(SELECT asset_id FROM api_key_datasets d WHERE d.key_id = api_keys.id) END",
         )
         .bind(sha256(&token))
         .fetch_optional(&state.db)
         .await?;
-        let Some((key_id, user_id, read_only)) = row else {
+        let Some((key_id, user_id, read_only, datasets)) = row else {
             return Err(rejected_key(parts, state, Some(&token)).await);
         };
-        if is_basic && !read_only {
+        if is_basic && datasets.is_none() {
             // Not a 401: the program would only ask for the password again, without saying why.
-            return Err(AppError::Forbidden("signing in with a password takes a read-only API key; this key can also write"));
+            return Err(AppError::Forbidden(
+                "signing in with a password takes an integration key; create one on the Integrations tab of the dataset",
+            ));
         }
-        (user_id, Credential::ApiKey { id: key_id, read_only })
+        // Here and not per route, so that a new route is closed to these keys until it is under /ogc.
+        let path = parts.uri.path();
+        if datasets.is_some() && path != "/ogc" && !path.starts_with("/ogc/") {
+            return Err(AppError::Forbidden("this is an integration key; it only opens its datasets under /ogc"));
+        }
+        (user_id, Credential::ApiKey { id: key_id, read_only, datasets })
     } else {
         let claims = decode_access_token(&state.config.jwt_secret, &token).ok_or(AppError::Unauthorized)?;
         // Session must still be live: logout / "sign out everywhere" take effect

@@ -351,6 +351,24 @@ a.ad-layer-title:hover {
   flex: none;
 }
 
+.ad-key-datasets {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 220px;
+  margin-top: var(--space-2);
+  overflow-y: auto;
+}
+.ds-form .ad-key-datasets label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.ds-form .ad-key-datasets input {
+  flex: none;
+  width: auto;
+}
+
 /* data */
 .ad-data {
   display: flex;

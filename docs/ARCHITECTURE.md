@@ -60,7 +60,7 @@ Migrations (`apps/api/migrations/*.sql`) run automatically on start (`sqlx::migr
 | `analyses` | Spatial analysis jobs (kept 24 hours) | [spatial analysis](modules/analysis.md) |
 | `recovery_codes`, `user_identities` | One-time recovery codes (hashed) and the provider accounts linked to users; the TOTP secret is sealed in `users` | [single sign-on and two-step verification](modules/sso-mfa.md) |
 | `asset_shares`, `asset_policies` | Sharing and row/column policies | [access control](modules/access-control.md) |
-| `sessions`, `api_keys`, `audit_log` | Credentials (hashes only); append-only audit | [access control](modules/access-control.md) |
+| `sessions`, `api_keys`, `api_key_datasets`, `audit_log` | Credentials (hashes only); append-only audit | [access control](modules/access-control.md) |
 | `attachments`, `folders` | Feature files in object storage; personal folders | [datasets](modules/datasets.md), [assets](modules/assets-catalogue.md) |
 
 ## Web (`apps/web`)

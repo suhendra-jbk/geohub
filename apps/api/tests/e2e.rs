@@ -2406,7 +2406,7 @@ async fn wfs_output() {
     }
 
     // ---- an API key as the password; on this route only
-    let (s, key) = worker.post("/api/me/api-keys", json!({ "name": format!("wfs-{run}"), "read_only": true, "expires_in_days": 1 })).await;
+    let (s, key) = worker.post("/api/me/api-keys", json!({ "name": format!("wfs-{run}"), "datasets": [ds], "expires_in_days": 1 })).await;
     assert_eq!(s, StatusCode::OK, "{key}");
     let key = key["key"].as_str().unwrap();
     let basic = |path: &str, pw: &str| wfs(anon.http.get(format!("{base}{path}")).basic_auth("anyone", Some(pw)));
@@ -2416,14 +2416,16 @@ async fn wfs_output() {
     assert_eq!(basic("/api/me", key).await.0, StatusCode::UNAUTHORIZED, "Basic is for WFS only");
     let session = worker.token.as_deref().unwrap();
     assert_eq!(basic(&format!("/ogc/wfs?{caps}"), session).await.0, StatusCode::UNAUTHORIZED, "not the token of a session");
-    let (s, rw) =
-        worker.post("/api/me/api-keys", json!({ "name": format!("wfs-rw-{run}"), "read_only": false, "expires_in_days": 1 })).await;
-    assert_eq!(s, StatusCode::OK, "{rw}");
-    let rw = rw["key"].as_str().unwrap();
-    let (s, _, body) = basic(&format!("/ogc/wfs/{ds}?{caps}"), rw).await;
-    assert!(s == StatusCode::FORBIDDEN && body.contains("read-only API key"), "a key that can write is refused: {s} {body}");
-    let bearer = anon.http.get(format!("{base}/ogc/wfs/{ds}?{caps}")).bearer_auth(rw);
-    assert_eq!(wfs(bearer).await.0, StatusCode::OK, "as a Bearer token it still reads");
+    for read_only in [true, false] {
+        let body = json!({ "name": format!("wfs-personal-{read_only}-{run}"), "read_only": read_only, "expires_in_days": 1 });
+        let (s, personal) = worker.post("/api/me/api-keys", body).await;
+        assert_eq!(s, StatusCode::OK, "{personal}");
+        let personal = personal["key"].as_str().unwrap();
+        let (s, _, body) = basic(&format!("/ogc/wfs/{ds}?{caps}"), personal).await;
+        assert!(s == StatusCode::FORBIDDEN && body.contains("integration key"), "a personal key opens too much: {s} {body}");
+        let bearer = anon.http.get(format!("{base}/ogc/wfs/{ds}?{caps}")).bearer_auth(personal);
+        assert_eq!(wfs(bearer).await.0, StatusCode::OK, "as a Bearer token it still reads");
+    }
 
     // ---- schema: hidden columns are not named
     let op = |r: &str| format!("/ogc/wfs?service=WFS&version=2.0.0&request={r}&typeNames=geohub:{name}");
@@ -2561,6 +2563,112 @@ async fn rejected_api_keys() {
     let wfs_login = http.get(format!("{base}/ogc/wfs?request=GetCapabilities")).basic_auth("x", Some("password"));
     assert_eq!(wfs_login.header("x-forwarded-for", &office).send().await.unwrap().status(), StatusCode::TOO_MANY_REQUESTS);
     eprintln!("rejected_api_keys OK");
+}
+
+#[tokio::test]
+async fn integration_keys() {
+    let Some(c) = history_ctx().await else {
+        eprintln!("GEOHUB_E2E_URL not set; skipping");
+        return;
+    };
+    let (admin, worker, run) = (&c.admin, &c.worker, &c.run);
+    let base = std::env::var("GEOHUB_E2E_URL").unwrap();
+    let rows = || vec![point("A", "Cikarang", json!(10)), point("B", "Jakarta", json!(50))];
+    let shared = new_dataset(admin, &format!("Key shared {run}"), rows()).await;
+    let second = new_dataset(admin, &format!("Key second {run}"), rows()).await;
+    let public = new_dataset(admin, &format!("Key public {run}"), rows()).await;
+    let hidden = new_dataset(admin, &format!("Key hidden {run}"), rows()).await;
+    let table = new_table(admin, &format!("Key table {run}")).await;
+    let (s, v) = admin.put(&format!("/api/assets/{public}"), json!({ "access": "public" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    for ds in [&shared, &second, &hidden] {
+        let (s, v) = admin.put(&format!("/api/assets/{ds}"), json!({ "access": "private" })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+    }
+    for ds in [&shared, &second] {
+        let body = json!({ "principal_type": "team", "principal_id": c.team_id, "permission": "edit" });
+        let (s, v) = admin.put(&format!("/api/assets/{ds}/shares"), body).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+    }
+    let rule = json!({ "name": "Cikarang only", "rule": {
+        "principal": { "kind": "team", "id": c.team_id },
+        "row_filter": { "op": "eq", "field": "district", "value": "Cikarang" },
+        "fields": ["name", "district"]
+    }});
+    let (s, v) = admin.post(&format!("/api/assets/{shared}/policies"), rule).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+
+    // ---- what a key can be made for
+    let make = |body: Value| async move { worker.post("/api/me/api-keys", body).await };
+    let many: Vec<_> = (0..51).map(|_| uuid::Uuid::new_v4()).collect();
+    for datasets in [json!([]), json!(many), json!([shared, hidden]), json!([table])] {
+        let (s, v) = make(json!({ "name": "no", "datasets": datasets })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{datasets}: {v}");
+    }
+    let (s, v) = make(json!({ "name": "no", "datasets": [shared], "read_only": false })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    let name = format!("integration-{run}");
+    let (s, made) = make(json!({ "name": name, "datasets": [shared, second, shared], "expires_in_days": 1 })).await;
+    assert_eq!(s, StatusCode::OK, "{made}");
+    let mut key = Api::new(&base);
+    key.token = made["key"].as_str().map(String::from);
+    let listed = || async {
+        let (_, keys) = worker.get("/api/me/api-keys").await;
+        keys.as_array().unwrap().iter().find(|k| k["name"] == name.as_str()).unwrap()["datasets"].clone()
+    };
+    let titled = |id: &str, title: &str| json!({ "id": id, "title": format!("Key {title} {run}") });
+    assert_eq!(listed().await, json!([titled(&second, "second"), titled(&shared, "shared")]));
+
+    // ---- it opens nothing outside /ogc, not even what is public or what its owner may do
+    for path in [
+        "/api/me".to_string(),
+        "/api/me/api-keys".into(),
+        "/api/assets".into(),
+        format!("/api/assets/{shared}"),
+        format!("/api/assets/{shared}/features"),
+        format!("/api/assets/{public}"),
+        format!("/api/tiles/{shared}/0/0/0"),
+        "/api/teams".into(),
+        "/api/organization/audit".into(),
+    ] {
+        let (s, v) = key.get(&path).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{path}: {v}");
+    }
+    let (s, _) = key.post("/api/assets", json!({ "title": "no", "type": "dataset" })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // ---- under /ogc: its datasets with the policies of its owner, and no other
+    let ids = || async {
+        let (s, v) = key.get("/ogc/collections").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        v["collections"].as_array().unwrap().iter().map(uid).collect::<Vec<_>>()
+    };
+    assert_eq!(ids().await, [second.clone(), shared.clone()]);
+    let (s, v) = key.get(&format!("/ogc/collections/{shared}/items")).await;
+    assert_eq!((s, v["features"].as_array().map(Vec::len)), (StatusCode::OK, Some(1)), "{v}");
+    assert!(v["features"][0]["properties"].get("pop").is_none(), "{v}");
+    for other in [&public, &hidden, &table] {
+        let (s, v) = key.get(&format!("/ogc/collections/{other}/items")).await;
+        assert_eq!(s, StatusCode::NOT_FOUND, "{v}");
+    }
+    let (s, _, caps) = wfs(key.req(reqwest::Method::GET, "/ogc/wfs?request=GetCapabilities")).await;
+    assert_eq!((s, caps.matches("<wfs:FeatureType>").count()), (StatusCode::OK, 2), "{caps}");
+
+    // ---- the list gives no rights: gone with those of the owner, and with the dataset
+    let (s, v) = admin.call(reqwest::Method::DELETE, &format!("/api/assets/{shared}/shares/team/{}", c.team_id), None).await;
+    assert!(s.is_success(), "{v}");
+    assert_eq!(ids().await, std::slice::from_ref(&second));
+    assert_eq!(key.get(&format!("/ogc/collections/{shared}")).await.0, StatusCode::NOT_FOUND);
+    let lost = listed().await;
+    assert!(lost.as_array().unwrap().contains(&json!({ "id": shared, "title": null })), "{lost}");
+    for ds in [&shared, &second] {
+        let (s, v) = admin.call(reqwest::Method::DELETE, &format!("/api/assets/{ds}"), None).await;
+        assert!(s.is_success(), "{v}");
+    }
+    assert!(ids().await.is_empty(), "a key without datasets does not turn into one for everything");
+    assert_eq!(listed().await, json!([]));
+    assert_eq!(key.get("/api/me").await.0, StatusCode::FORBIDDEN);
+    eprintln!("integration_keys OK");
 }
 
 // ======================================================================== file import
