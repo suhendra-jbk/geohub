@@ -11,6 +11,17 @@ export interface Stat {
   field: string
   op: StatOp
 }
+/** In the order they are offered. */
+export const STAT_OPS: StatOp[] = ['sum', 'avg', 'min', 'max']
+
+/** A statistic that is not chosen yet: another one of the last field, else of the next field. */
+export function nextStat(stats: Stat[], fields: FieldChoice[]): Stat | undefined {
+  const last = fields.filter((f) => f.name === stats[stats.length - 1]?.field)
+  return [...last, ...fields]
+    .flatMap((f) => STAT_OPS.map((op) => ({ field: f.name, op })))
+    .find((n) => !stats.some((s) => s.field === n.field && s.op === n.op))
+}
+
 export type AnalysisTool =
   | { tool: 'buffer'; input: string; distance_m: number; dissolve?: boolean }
   | { tool: 'summarize'; areas: string; features: string; stats?: Stat[] }

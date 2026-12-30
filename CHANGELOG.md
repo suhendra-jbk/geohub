@@ -5,15 +5,26 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
-- Map Studio: print a map to PDF or PNG, on A4 or A3, at a fixed scale, with a title, legend, scale bar and north arrow.
 - WFS 2.0 output (read-only) at `/ogc/wfs`, for ArcGIS and older desktop GIS that cannot read OGC API Features. `/ogc/wfs/{dataset id}` is the same service with one dataset. Sharing and the row and column policies apply as everywhere else.
 - Desktop programs that only know a user name and a password can sign in to WFS with a read-only API key as the password.
 - The page of a dataset has a tab *Integrations* with the URLs for other programs, and how to use each of them.
+
+### Changed
+- The OGC API Features URL of a dataset moved from *Overview* to *Integrations*.
+- Spatial analysis: a panel shows that the analysis runs and which dataset it makes, the lists of datasets name the geometry, and *Add a statistic* offers one that is not chosen yet.
+
+### Fixed
+- Print map: the symbols in the legend are as transparent as on the map. They were solid.
+- Print map: a layer that goes on in the next column of the legend has its name there again, and layers with one symbol are in bold. Their rows could be read as part of another layer.
+
+## [0.21.0] - 2026-12-30
+
+### Added
+- Map Studio: print a map to PDF or PNG, on A4 or A3, at a fixed scale, with a title, legend, scale bar and north arrow.
 - Public maps and apps can be embedded in other sites. *Embed* on their page gives the code and tells which of their data is not public. `GEOHUB_EMBED_ORIGINS` limits the sites that may do so.
 - The public page of a map shows the map, with its legend and pop-ups.
 
 ### Changed
-- The OGC API Features URL of a dataset moved from *Overview* to *Integrations*.
 - Form Builder: after the first publication it offers to send the form to GeoHub Field. The same button is in the form settings.
 - GeoHub Field: a collection with one form opens that form at once. Its records are behind it.
 - Form templates: the date starts with today.
@@ -364,7 +375,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - App Builder with templates and 21 widgets.
 - Light and dark themes.
 
-[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/suhendra0812/geohub/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/suhendra0812/geohub/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/suhendra0812/geohub/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/suhendra0812/geohub/compare/v0.18.0...v0.19.0

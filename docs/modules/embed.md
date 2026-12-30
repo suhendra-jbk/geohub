@@ -1,6 +1,6 @@
 # Embedding maps and apps
 
-Shows a public map or app inside another website. Related: [public home](public-home.md), [App Builder](app-builder.md), [Map Studio](map-studio.md), [access control](access-control.md).
+Since 0.21.0. Shows a public map or app inside another website. Related: [public home](public-home.md), [App Builder](app-builder.md), [Map Studio](map-studio.md), [access control](access-control.md).
 
 ## How it works
 

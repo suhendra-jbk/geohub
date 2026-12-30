@@ -24,6 +24,9 @@ interface Mark {
   edge?: string
   /** CSS pixels, as on the map. */
   size?: number
+  /** How opaque the colour and the edge are, as on the map (see `mapSync`). */
+  alpha?: number
+  edgeAlpha?: number
 }
 
 interface Line extends LegendLine {
@@ -33,11 +36,20 @@ interface Line extends LegendLine {
 
 function symbolOf(layer: LayerItem, color: string, size?: number): Mark {
   const s = layer.style
+  const edgeAlpha = layer.opacity
   if (layer.geometryType.includes('Point'))
-    return { shape: 'dot', color, edge: s.circleStrokeColor, size: size ?? s.circleRadius ?? 6 }
+    return {
+      shape: 'dot',
+      color,
+      edge: s.circleStrokeColor,
+      size: size ?? s.circleRadius ?? 6,
+      alpha: layer.opacity * (s.fillOpacity ?? 0.9),
+      edgeAlpha
+    }
   if (layer.geometryType.includes('Line'))
-    return { shape: 'line', color, size: size ?? s.strokeWidth ?? 3 }
-  return { shape: 'fill', color, edge: s.strokeColor }
+    return { shape: 'line', color, size: size ?? s.strokeWidth ?? 3, alpha: layer.opacity }
+  const alpha = layer.opacity * (s.fillOpacity ?? 0.4)
+  return { shape: 'fill', color, edge: s.strokeColor, alpha, edgeAlpha }
 }
 
 export function legendLines(layers: LayerItem[]): Line[] {
@@ -45,11 +57,11 @@ export function legendLines(layers: LayerItem[]): Line[] {
     .filter((l) => l.visible)
     .flatMap((l): Line[] => {
       if (l.itemType === 'raster')
-        return [{ kind: 'entry', text: l.name, symbol: { shape: 'raster', color: '' } }]
+        return [{ kind: 'single', text: l.name, symbol: { shape: 'raster', color: '' } }]
       const lg = legendOf(l)
       if (!lg.title && !lg.gradient && lg.entries.length === 1) {
         const [e] = lg.entries
-        return [{ kind: 'entry', text: l.name, symbol: symbolOf(l, e.color, e.size) }]
+        return [{ kind: 'single', text: l.name, symbol: symbolOf(l, e.color, e.size) }]
       }
       return [
         { kind: 'layer', text: l.name },
@@ -203,10 +215,13 @@ export function drawSheet(canvas: HTMLCanvasElement, c: SheetContent, pxPerMm: n
     const y0 = box.y + 8
     const { columns, rows } = legendGrid(box)
     const cw = (box.w - pad) / columns
-    const flow = flowLegend(lines, rows, columns, (n) => ({
-      kind: 'more',
-      text: tx('+{n} baris lainnya', '+{n} more rows', { n })
-    }))
+    const flow = flowLegend(
+      lines,
+      rows,
+      columns,
+      (n) => ({ kind: 'more', text: tx('+{n} baris lainnya', '+{n} more rows', { n }) }),
+      (l) => ({ ...l, text: tx('{t} (lanjutan)', '{t} (continued)', { t: l.text }) })
+    )
     flow.forEach((column, i) =>
       column.forEach((l, k) => {
         const lx = box.x + pad + i * cw
@@ -228,7 +243,9 @@ export function drawSheet(canvas: HTMLCanvasElement, c: SheetContent, pxPerMm: n
         }
         if (l.symbol) drawSymbol(l.symbol, lx, mid)
         const offset = l.ramp ? 18 : 8
-        font(8)
+        // The name of a layer, not one more entry of the layer above it.
+        if (l.kind === 'single') font(8.5, 700)
+        else font(8)
         g.fillStyle = INK
         text(l.text, lx + offset, base, room - offset)
       })
@@ -236,6 +253,8 @@ export function drawSheet(canvas: HTMLCanvasElement, c: SheetContent, pxPerMm: n
   }
 
   function drawSymbol(s: Mark, x: number, mid: number) {
+    g.save()
+    g.globalAlpha = s.alpha ?? 1
     g.lineWidth = 0.3
     if (s.shape === 'dot') {
       const r = Math.min(2.2, Math.max(0.7, (s.size ?? 6) / PX_PER_MM))
@@ -243,6 +262,7 @@ export function drawSheet(canvas: HTMLCanvasElement, c: SheetContent, pxPerMm: n
       g.arc(x + 3, mid, r, 0, Math.PI * 2)
       g.fillStyle = s.color
       g.fill()
+      g.globalAlpha = s.edgeAlpha ?? 1
       g.strokeStyle = s.edge && s.edge !== '#ffffff' && s.edge !== '#fff' ? s.edge : RULE
       g.stroke()
     } else if (s.shape === 'line') {
@@ -258,8 +278,10 @@ export function drawSheet(canvas: HTMLCanvasElement, c: SheetContent, pxPerMm: n
         g.fillStyle = fill
       } else g.fillStyle = s.color
       g.fillRect(x + 0.5, mid - 1.6, 5, 3.2)
+      g.globalAlpha = s.edgeAlpha ?? 1
       g.strokeStyle = s.edge || RULE
       g.strokeRect(x + 0.5, mid - 1.6, 5, 3.2)
     }
+    g.restore()
   }
 }

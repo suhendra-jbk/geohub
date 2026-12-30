@@ -116,7 +116,6 @@ fieldset.ds-form,
 }
 .ds-form label.ds-radio input {
   margin: 0;
-  accent-color: var(--accent);
 }
 @media (max-width: 480px) {
   .ds-options {
@@ -126,6 +125,7 @@ fieldset.ds-form,
 .ds-form label.ds-radio input,
 .ds-form label.ds-check input {
   width: auto;
+  accent-color: var(--accent);
 }
 .ds-stored {
   margin-left: var(--space-1-5);
@@ -378,6 +378,15 @@ fieldset.ds-form,
   }
 }
 /* One statistic of a spatial analysis: what, of which field, and remove. */
+/* The analysis while it runs and when it is done, in place of its form. */
+.an-state {
+  display: grid;
+  gap: var(--space-2);
+  outline: none;
+}
+.an-state p {
+  margin: 0;
+}
 .an-stat {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;

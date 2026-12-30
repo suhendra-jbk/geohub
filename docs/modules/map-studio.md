@@ -52,7 +52,7 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 
 *Cetak peta* (Print map) among the map tools makes one sheet, A4 or A3, as PDF or PNG (`src/print/`, `components/PrintDialog.tsx`).
 
-- The sheet has a title and subtitle, the map, and if wanted the legend of the visible layers, the scale with a bar, and a north arrow. The date and the credits of the map data are always on it. A legend with more rows than fit ends with how many are missing.
+- The sheet has a title and subtitle, the map, and if wanted the legend of the visible layers, the scale with a bar, and a north arrow. The date and the credits of the map data are always on it. Its symbols are as transparent as on the map. A layer that goes on in the next column of the legend has its name there again, and a legend with more rows than fit ends with how many are missing.
 - The map is drawn again, off screen, at 200 dpi: it is not the screen enlarged. Lines and symbols have the size on paper they have on screen (a CSS pixel is 1/96 inch).
 - The scale is fixed (1:500 to 1:1,000,000), or fits what is visible between the panels, rounded up to two digits. It holds at the centre of the map when the PDF is printed at 100%. The scale on the toolbar is another one: it counts 0.28 mm per pixel, for the screen.
 - A tilted map is printed flat, because it has no scale; a turned one keeps its rotation. The automatic basemap is the light one.
