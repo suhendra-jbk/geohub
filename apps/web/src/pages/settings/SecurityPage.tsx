@@ -114,7 +114,11 @@ export function SecurityPage() {
             'For scripts, QGIS or integrations. Keys use your permissions, cannot be used for admin or to manage other keys, and should ideally be'
           )}
           <b> {tx('hanya-baca', 'read-only')}</b>.{' '}
-          {tx('Key hanya ditampilkan sekali.', 'A key is shown only once.')}
+          {tx('Key hanya ditampilkan sekali.', 'A key is shown only once.')}{' '}
+          {tx(
+            'Untuk ArcGIS atau program lain yang hanya membaca dataset tertentu, buat key integrasi di tab Integrasi dataset itu.',
+            'For ArcGIS or another program that only reads certain datasets, create an integration key on the Integrations tab of the dataset.'
+          )}
         </p>
         {newKey && (
           <div className="gh-alert">
@@ -169,7 +173,16 @@ export function SecurityPage() {
                   <b>{k.name}</b> <code className="gh-code">{k.prefix}…</code>
                 </td>
                 <td>
-                  {k.read_only ? tx('hanya-baca', 'read-only') : tx('baca-tulis', 'read-write')}
+                  {k.datasets
+                    ? tx('integrasi: {list}', 'integration: {list}', {
+                        list:
+                          k.datasets
+                            .map((d) => d.title ?? tx('(tidak dapat diakses)', '(no access)'))
+                            .join(', ') || tx('tanpa dataset', 'no datasets')
+                      })
+                    : k.read_only
+                      ? tx('hanya-baca', 'read-only')
+                      : tx('baca-tulis', 'read-write')}
                 </td>
                 <td className="gh-muted">kedaluwarsa {fmt(k.expires_at)}</td>
                 <td className="gh-muted">dipakai {fmt(k.last_used_at)}</td>

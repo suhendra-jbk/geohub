@@ -356,7 +356,9 @@ export function AssetDetailsPage() {
       {tab === 'source' && asset.type === 'datasource' && (
         <DataSourceView asset={asset} onChanged={() => void load()} />
       )}
-      {tab === 'integration' && <IntegrationPanel asset={asset} />}
+      {tab === 'integration' && (
+        <IntegrationPanel asset={asset} canCreateKey={can(user, 'apikeys:manage')} />
+      )}
       {tab === 'settings' && canEdit && (
         <SettingsView
           asset={asset}

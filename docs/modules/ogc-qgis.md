@@ -49,7 +49,7 @@ See [SECURITY.md §6](../../SECURITY.md#6-ogc-proxy-anti-ssrf).
 - **Schema:** the fields of the dataset schema that the caller may read. Without a schema, the columns found in the rows, as text. A value that does not fit the type of its field is left out, because one wrong value makes a client refuse the whole answer.
 - **Coordinate systems:** EPSG:4326 (default), EPSG:3857 and CRS84. The URN `urn:ogc:def:crs:EPSG::4326` is latitude first, as the standard says; `EPSG:4326` is longitude first, as most programs expect.
 - **Policies** are those of OGC API Features: same functions, same row predicate and column mask, same rate limit.
-- **Signing in:** a read-only API key as the password of HTTP Basic, with any user name, or `Authorization: Bearer`. Over Basic, a key that can write gets a 403 that says so, and account passwords are refused. Basic works on this route only, see [SECURITY.md §4a](../../SECURITY.md#4a-api-keys-over-wfs).
+- **Signing in:** an integration key as the password of HTTP Basic, with any user name, or any API key as `Authorization: Bearer`. Over Basic, a personal API key gets a 403 that says so, and account passwords are refused. Basic works on this route only, see [SECURITY.md §4a](../../SECURITY.md#4a-integration-keys-and-wfs).
 - Many programs send the password only after the server asks for it. `/ogc/wfs` answers anonymous callers with the public datasets and does not ask, so **use `/ogc/wfs/{id}` for a dataset that is not public**: it answers 401 until a key is sent, and also for an id that does not exist.
 
 ### QGIS plugin contract
@@ -72,7 +72,7 @@ The plugin lives in the separate private repository `geohub-qgis` (QGIS 4, Pytho
 ### UI
 
 - *Pengaturan → Keamanan akun* (Settings → Account security) has a *Hubungkan QGIS* (Connect QGIS) block with the portal URL, install steps, and a link to create an API key.
-- The *Integrasi* (Integrations) tab of a dataset with geometry shows its OGC API Features and WFS URLs with copy buttons, what each is for, how to connect, and whether it needs an API key.
+- The *Integrasi* (Integrations) tab of a dataset with geometry shows its OGC API Features and WFS URLs with copy buttons, what each is for, how to connect, and whether it needs an API key. *Buat key untuk dataset ini* (Create a key for this dataset) makes an integration key for it, and for other datasets if wanted. The QGIS plugin needs a personal key, because it also uses the routes outside `/ogc`.
 
 ## Decisions
 

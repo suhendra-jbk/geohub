@@ -162,12 +162,19 @@ pub async fn readable_collections(state: &AppState, p: Option<&Principal>) -> Re
     let (uid, org, admin, teams) = acl::visible_binds(p);
     let sql = format!(
         "SELECT a.id FROM assets a
-          WHERE a.asset_type = 'dataset' AND COALESCE(a.config->>'kind', '') <> 'table' AND {}
+          WHERE a.asset_type = 'dataset' AND COALESCE(a.config->>'kind', '') <> 'table'
+            AND ($5::uuid[] IS NULL OR a.id = ANY($5)) AND {}
           ORDER BY a.title, a.id",
         acl::VISIBLE_SQL
     );
-    let ids: Vec<(Uuid,)> =
-        sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(uid).bind(org).bind(admin).bind(teams).fetch_all(&state.db).await?;
+    let ids: Vec<(Uuid,)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(uid)
+        .bind(org)
+        .bind(admin)
+        .bind(teams)
+        .bind(p.and_then(Principal::only_datasets))
+        .fetch_all(&state.db)
+        .await?;
     let mut out = Vec::with_capacity(ids.len());
     for (id,) in ids {
         let (head, access) = acl::dataset_access(state, p, id).await?;

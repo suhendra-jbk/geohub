@@ -2,31 +2,11 @@
 // *Integrasi* tab of a dataset with geometry; tables have no address of this kind.
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Copy, KeyRound } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 import { tx } from '../../i18n'
 import type { PortalAsset } from '../../types/portal'
-
-function Copyable({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <div className="ad-api-copy">
-      <code>{text}</code>
-      <button
-        className="ui-icon-btn sm"
-        title={label}
-        aria-label={label}
-        onClick={() => {
-          void navigator.clipboard?.writeText(text).then(() => {
-            setCopied(true)
-            window.setTimeout(() => setCopied(false), 1500)
-          })
-        }}
-      >
-        {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
-      </button>
-    </div>
-  )
-}
+import { Copyable } from './Copyable'
+import { IntegrationKeyDialog } from './IntegrationKeyDialog'
 
 function Api({
   title,
@@ -49,7 +29,14 @@ function Api({
   )
 }
 
-export function IntegrationPanel({ asset }: { asset: PortalAsset }) {
+export function IntegrationPanel({
+  asset,
+  canCreateKey
+}: {
+  asset: PortalAsset
+  canCreateKey: boolean
+}) {
+  const [creating, setCreating] = useState(false)
   const isPublic = asset.access === 'public'
   const collection = `${window.location.origin}/ogc/collections/${asset.id}`
   const wfs = `${window.location.origin}/ogc/wfs/${asset.id}`
@@ -66,12 +53,20 @@ export function IntegrationPanel({ asset }: { asset: PortalAsset }) {
                 'This asset is public, so both URLs can be read without an API key. With an API key, a program reads the data your permissions allow.'
               )
             : tx(
-                'Aset ini tidak publik, jadi program lain perlu API key. Key memakai izin Anda, dan key hanya-baca sudah cukup.',
-                'This asset is not public, so other programs need an API key. A key uses your permissions, and a read-only key is enough.'
+                'Aset ini tidak publik, jadi program lain perlu API key. Key integrasi hanya membaca dataset yang dipilih, sesuai izin Anda.',
+                'This asset is not public, so other programs need an API key. An integration key only reads the chosen datasets, within your permissions.'
               )}{' '}
           <Link to="/settings/security">{tx('Kelola API key', 'Manage API keys')}</Link>
         </span>
       </p>
+      {canCreateKey && (
+        <div>
+          <button type="button" className="gh-btn" onClick={() => setCreating(true)}>
+            {tx('Buat key untuk dataset ini', 'Create a key for this dataset')}
+          </button>
+        </div>
+      )}
+      {creating && <IntegrationKeyDialog asset={asset} onClose={() => setCreating(false)} />}
 
       <Api
         title="OGC API Features"
@@ -133,8 +128,8 @@ export function IntegrationPanel({ asset }: { asset: PortalAsset }) {
           {!isPublic && (
             <li>
               {tx(
-                'Saat diminta masuk, isi API key hanya-baca sebagai kata sandi. Nama pengguna boleh apa saja. Key baca-tulis dan kata sandi akun GeoHub tidak diterima.',
-                'When asked to sign in, enter a read-only API key as the password. Any user name will do. A read-write key and the password of your GeoHub account are not accepted.'
+                'Saat diminta masuk, isi key integrasi sebagai kata sandi. Nama pengguna boleh apa saja. API key pribadi dan kata sandi akun GeoHub tidak diterima.',
+                'When asked to sign in, enter an integration key as the password. Any user name will do. A personal API key and the password of your GeoHub account are not accepted.'
               )}
             </li>
           )}

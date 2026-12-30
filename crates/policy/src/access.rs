@@ -72,7 +72,12 @@ impl std::str::FromStr for Permission {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Credential {
     Session,
-    ApiKey { id: Uuid, read_only: bool },
+    ApiKey {
+        id: Uuid,
+        read_only: bool,
+        /// An integration key: only these datasets exist for it. `None` for a personal key.
+        datasets: Option<Vec<Uuid>>,
+    },
 }
 
 /// An authenticated caller, fully resolved for the current request.
@@ -103,6 +108,14 @@ impl Principal {
         matches!(self.credential, Credential::ApiKey { .. })
     }
 
+    /// The datasets an integration key is limited to; `None` when there is no such limit.
+    pub fn only_datasets(&self) -> Option<&[Uuid]> {
+        match &self.credential {
+            Credential::ApiKey { datasets, .. } => datasets.as_deref(),
+            Credential::Session => None,
+        }
+    }
+
     /// Org admin with content administration rights over `org_id`.
     pub fn is_content_admin_of(&self, org_id: Uuid) -> bool {
         self.org_id == org_id && self.privileges.contains(&Privilege::ContentAdmin)
@@ -131,6 +144,7 @@ pub struct Share {
 /// Minimal facts about an asset needed to decide access.
 #[derive(Debug, Clone)]
 pub struct AssetFacts {
+    pub id: Uuid,
     pub owner_id: Option<Uuid>,
     pub org_id: Uuid,
     pub visibility: Visibility,
@@ -142,6 +156,10 @@ pub fn asset_permission(principal: Option<&Principal>, asset: &AssetFacts) -> Pe
     let Some(p) = principal else {
         return if asset.visibility == Visibility::Public { Permission::View } else { Permission::None };
     };
+    // Also for public assets: such a key shows its datasets and nothing else.
+    if p.only_datasets().is_some_and(|ids| !ids.contains(&asset.id)) {
+        return Permission::None;
+    }
 
     let mut perm = match asset.visibility {
         Visibility::Public => Permission::View,
@@ -205,7 +223,13 @@ mod tests {
     }
 
     fn asset(v: Visibility) -> AssetFacts {
-        AssetFacts { owner_id: Some(Uuid::from_u128(2)), org_id: Uuid::from_u128(100), visibility: v, shares: vec![] }
+        AssetFacts {
+            id: Uuid::from_u128(7),
+            owner_id: Some(Uuid::from_u128(2)),
+            org_id: Uuid::from_u128(100),
+            visibility: v,
+            shares: vec![],
+        }
     }
 
     #[test]
@@ -247,10 +271,27 @@ mod tests {
     #[test]
     fn read_only_key_is_capped() {
         let mut p = principal(Role::Admin);
-        p.credential = Credential::ApiKey { id: Uuid::nil(), read_only: true };
+        p.credential = Credential::ApiKey { id: Uuid::nil(), read_only: true, datasets: None };
         assert_eq!(asset_permission(Some(&p), &asset(Visibility::Private)), Permission::View);
         assert!(!p.has(Privilege::ContentCreate));
         assert!(p.has(Privilege::AuditRead));
+    }
+
+    #[test]
+    fn integration_key_narrows_the_rights_of_its_owner() {
+        let key = |role, ids: &[u128]| {
+            let datasets = Some(ids.iter().map(|n| Uuid::from_u128(*n)).collect());
+            let mut p = principal(role);
+            p.credential = Credential::ApiKey { id: Uuid::nil(), read_only: true, datasets };
+            p
+        };
+        let may = |p: &Principal, v| asset_permission(Some(p), &asset(v));
+        assert_eq!(may(&key(Role::Admin, &[7]), Visibility::Private), Permission::View);
+        assert_eq!(may(&key(Role::Member, &[7]), Visibility::Private), Permission::None, "the list gives no rights of its own");
+        for ids in [&[8][..], &[]] {
+            assert_eq!(may(&key(Role::Admin, ids), Visibility::Private), Permission::None);
+            assert_eq!(may(&key(Role::Admin, ids), Visibility::Public), Permission::None);
+        }
     }
 
     #[test]

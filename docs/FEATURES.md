@@ -37,6 +37,7 @@ Details: [access control](modules/access-control.md), [SSO and MFA](modules/sso-
 - [x] Two-step verification (TOTP) with recovery codes
 - [x] Single sign-on (OpenID Connect)
 - [x] Personal API keys, read-only and expiring
+- [x] Integration keys, for other programs and chosen datasets only
 - [x] Sessions per device
 - [x] Audit log
 - [ ] Two-step verification required by role

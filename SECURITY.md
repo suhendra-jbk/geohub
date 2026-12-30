@@ -63,9 +63,14 @@ Each rule has a `principal` (any / authenticated / user / team / role≥), a `ro
 - **Related tables** are read and written with the child table's own permission and policies; counts only include child rows (and parent features) the caller can read. If a column policy hides the relation key, that relation does not exist for the user: it is not listed, related reads and counts return 404, and writes that set the key are denied. A key may only point to a parent feature the writer can read, and the denial message is the same whether the parent is missing, deleted or out of scope, so it cannot be used to probe.
 - **Package actions** (`include_related` on share, visibility and delete) only touch related tables the caller manages; the rest are skipped and reported.
 
-## 4a. API keys over WFS
+## 4a. Integration keys and WFS
 
-Desktop WFS clients can only send a user name and a password, so `/ogc/wfs` also takes a **read-only** API key as the password of HTTP Basic. A key that can write is refused: these programs keep the password in connection and project files, which get shared, and the same key would open the write routes of the API. The user name is ignored and account passwords are refused, so two-step verification cannot be bypassed. No other route accepts Basic: browsers repeat Basic credentials on their own, which would let another site write as the user. `/ogc/wfs` only reads.
+An **integration key** is an API key for another program. It is always read-only, opens `/ogc` only, and only the 1-50 datasets chosen when it was made.
+
+- **It gives no rights of its own.** Access is what the owner may read, narrowed to the list, with the row and column policies of the owner. A dataset outside the list is a 404, also when it is public. When the owner loses access or a dataset is deleted, the key loses it too; a key with no datasets left opens nothing.
+- **Closed by default.** One check, where the key is resolved, answers 403 on every path outside `/ogc`, so a new route is closed to these keys.
+
+Desktop WFS clients can only send a user name and a password, so `/ogc/wfs` also takes an integration key as the password of HTTP Basic. Personal API keys are refused there: these programs keep the password in connection and project files, which get shared, and a personal key opens everything its owner can see. The user name is ignored and account passwords are refused, so two-step verification cannot be bypassed. No other route accepts Basic: browsers repeat Basic credentials on their own, which would let another site write as the user. `/ogc/wfs` only reads.
 
 ## 5. Object storage
 

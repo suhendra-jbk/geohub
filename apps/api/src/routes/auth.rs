@@ -10,9 +10,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::acl::{self, VISIBLE_SQL};
 use crate::audit::{self, Event};
 use crate::auth::{self, Auth, ReqMeta, API_KEY_PREFIX, REFRESH_COOKIE};
 use crate::error::{AppError, Result};
+use crate::routes::ogc_features::readable_collection;
 use crate::state::AppState;
 
 const MAX_FAILED_LOGINS: i32 = 10;
@@ -335,19 +337,26 @@ pub struct ApiKeyRow {
     expires_at: Option<DateTime<Utc>>,
     last_used_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
+    /// Integration keys only: `[{ id, title }]`, without the title of a dataset its owner lost access to.
+    datasets: Option<serde_json::Value>,
 }
 
 pub async fn list_api_keys(State(state): State<AppState>, Auth(p): Auth) -> Result<Json<Vec<ApiKeyRow>>> {
     auth::require_session(&p)?;
-    let rows = sqlx::query_as(
-        "SELECT id, name, prefix, read_only, expires_at, last_used_at, created_at FROM api_keys
-          WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC",
-    )
-    .bind(p.user_id)
-    .fetch_all(&state.db)
-    .await?;
+    let (uid, org, admin, teams) = acl::visible_binds(Some(&p));
+    let sql = format!(
+        "SELECT id, name, prefix, read_only, expires_at, last_used_at, created_at,
+                CASE WHEN scope <> 'full' THEN (
+                    SELECT COALESCE(jsonb_agg(jsonb_build_object('id', a.id, 'title', CASE WHEN {VISIBLE_SQL} THEN a.title END)
+                                              ORDER BY a.title, a.id), '[]')
+                      FROM api_key_datasets d JOIN assets a ON a.id = d.asset_id WHERE d.key_id = api_keys.id) END AS datasets
+           FROM api_keys WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC"
+    );
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(uid).bind(org).bind(admin).bind(teams).fetch_all(&state.db).await?;
     Ok(Json(rows))
 }
+
+const MAX_KEY_DATASETS: usize = 50;
 
 #[derive(Deserialize)]
 pub struct ApiKeyCreate {
@@ -355,6 +364,8 @@ pub struct ApiKeyCreate {
     #[serde(default = "yes")]
     read_only: bool,
     expires_in_days: Option<i64>,
+    /// Makes an integration key: read-only, for `/ogc` only, and only for these datasets.
+    datasets: Option<Vec<Uuid>>,
 }
 fn yes() -> bool {
     true
@@ -376,6 +387,23 @@ pub async fn create_api_key(
     if !(1..=365).contains(&days) {
         return Err(AppError::bad("expires_in_days must be 1-365"));
     }
+    let mut datasets = b.datasets;
+    if let Some(ids) = &mut datasets {
+        ids.sort_unstable();
+        ids.dedup();
+        if ids.is_empty() || ids.len() > MAX_KEY_DATASETS {
+            return Err(AppError::bad(format!("an integration key takes 1-{MAX_KEY_DATASETS} datasets")));
+        }
+        if !b.read_only {
+            return Err(AppError::bad("an integration key is always read-only"));
+        }
+        for id in ids.iter() {
+            readable_collection(&state, Some(&p), *id).await.map_err(|e| match e {
+                AppError::NotFound => AppError::bad(format!("{id} is not a dataset with geometry that you can read")),
+                e => e,
+            })?;
+        }
+    }
     // Only keys that still authenticate count (same predicate as sign-in in auth.rs).
     let (count,): (i64,) = sqlx::query_as(
         "SELECT count(*) FROM api_keys WHERE user_id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())",
@@ -388,20 +416,32 @@ pub async fn create_api_key(
     }
     let key = format!("{API_KEY_PREFIX}{}", auth::random_token());
     let prefix: String = key.chars().take(10).collect();
-    let (id,): (Uuid,) = sqlx::query_as("INSERT INTO api_keys (user_id, name, prefix, key_hash, read_only, expires_at) VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6)) RETURNING id")
+    let mut tx = state.db.begin().await?;
+    let (id,): (Uuid,) = sqlx::query_as("INSERT INTO api_keys (user_id, name, prefix, key_hash, read_only, expires_at, scope) VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6), $7) RETURNING id")
         .bind(p.user_id)
         .bind(name)
         .bind(&prefix)
         .bind(auth::sha256(&key))
         .bind(b.read_only)
         .bind(days as i32)
-        .fetch_one(&state.db)
+        .bind(if datasets.is_some() { "integration" } else { "full" })
+        .fetch_one(&mut *tx)
         .await?;
+    if let Some(ids) = &datasets {
+        sqlx::query("INSERT INTO api_key_datasets (key_id, asset_id) SELECT $1, unnest($2::uuid[])")
+            .bind(id)
+            .bind(ids)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
     audit::record(
         &state,
         Some(&p),
         Some(&meta),
-        Event::new("apikey.created").target("api_key", id, Some(name)).details(json!({ "read_only": b.read_only, "days": days })),
+        Event::new("apikey.created")
+            .target("api_key", id, Some(name))
+            .details(json!({ "read_only": b.read_only, "days": days, "datasets": datasets })),
     )
     .await;
     Ok(Json(

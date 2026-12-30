@@ -63,6 +63,7 @@ pub async fn asset_with_permission(state: &AppState, p: Option<&Principal>, asse
     .await?
     .ok_or(AppError::NotFound)?;
     let facts = AssetFacts {
+        id: head.id,
         owner_id: head.owner_id,
         org_id: head.org_id,
         visibility: head.access.parse().unwrap_or(Visibility::Private),
@@ -126,7 +127,8 @@ pub fn ensure_writable(head: &AssetHead) -> Result<()> {
 
 /// SQL predicate that mirrors [`geohub_policy::asset_permission`] `>= View`
 /// for listings. Uses binds `$1` user id, `$2` org id, `$3` is content admin,
-/// `$4` team ids. Table alias must be `a`.
+/// `$4` team ids. Table alias must be `a`. It leaves out [`Principal::only_datasets`]: keys with such
+/// a list reach `/ogc` only, and the one listing there adds it.
 pub const VISIBLE_SQL: &str = "(a.access = 'public' OR ($1::uuid IS NOT NULL AND (
         (a.access = 'org' AND a.org_id = $2)
      OR a.owner_id = $1
