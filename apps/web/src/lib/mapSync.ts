@@ -123,10 +123,10 @@ export function syncLayersToMap(
         const src = map.getSource(srcId) as maplibregl.GeoJSONSource | undefined
         if (!src) {
           map.addSource(srcId, { type: 'geojson', data })
-          lastData.set(srcId, data)
-        } else if (lastData.get(srcId) !== data) {
+          dataOf(map).set(srcId, data)
+        } else if (dataOf(map).get(srcId) !== data) {
           src.setData(data)
-          lastData.set(srcId, data)
+          dataOf(map).set(srcId, data)
         }
       }
 
@@ -262,7 +262,7 @@ export function syncLayersToMap(
     })
     gone.forEach((id) => {
       if (map.getSource(sourceId(id))) map.removeSource(sourceId(id))
-      lastData.delete(sourceId(id))
+      dataOf(map).delete(sourceId(id))
     })
   } catch {
     // style may be mid-switch (basemap change); next sync retries
@@ -271,7 +271,13 @@ export function syncLayersToMap(
   orderLayers(map, layers)
 }
 
-const lastData = new Map<string, GeoJSON.FeatureCollection>()
+/** The data each source was given last, per map: two maps can draw the same layers. */
+const lastData = new WeakMap<maplibregl.Map, Map<string, GeoJSON.FeatureCollection>>()
+function dataOf(map: maplibregl.Map): Map<string, GeoJSON.FeatureCollection> {
+  let known = lastData.get(map)
+  if (!known) lastData.set(map, (known = new Map()))
+  return known
+}
 const lastOrder = new WeakMap<maplibregl.Map, string>()
 
 /** Forget the known stacking, e.g. after `setStyle` re-adds the same layers in list order. */
@@ -308,7 +314,7 @@ export function removeLayerFromMap(map: maplibregl.Map | null, layerId: string):
   })
   const srcId = sourceId(layerId)
   if (map.getSource(srcId)) map.removeSource(srcId)
-  lastData.delete(srcId)
+  dataOf(map).delete(srcId)
 }
 
 type Paint = Record<string, unknown>

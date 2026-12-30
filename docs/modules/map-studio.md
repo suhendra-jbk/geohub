@@ -20,7 +20,7 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
   - *Source*: the layer name, its type, a link to the asset details page, and *Editable in Field* (`fieldEditable`, off by default). The switch works only for hosted datasets that are not imported, and only narrows: the server still decides who may write.
 - **Layout**: on a wide screen the map fills the window and the panels float over it (`styles/map-layout.css`). `lib/mapInsets.ts` says how much of the map the open panels cover; it places the panels and pads the camera, so *zoom to* and the saved centre refer to the free part of the map.
 - **Toolbar on the map** (`MapControls`): zoom, scale, home, compass, GPS, 3D and full screen. The scale is 1:n for a pixel of 0.28 mm, as in OGC services. On a phone it leaves out the zoom level and the scale. Home goes back to the view (centre, zoom, tilt, rotation) the map was last saved with; a map that was never saved has the default view.
-- **Map tools** (`MapTools`): bookmarks, basemap, screenshot and measuring are in the top bar, beside *Deploy to Field* and *Save*. On a phone they are one button with a menu.
+- **Map tools** (`MapTools`): bookmarks, basemap, screenshot, [print](#printing) and measuring are in the top bar, beside *Deploy to Field* and *Save*. On a phone they are one button with a menu.
 - **Panels and menu**: a menu button beside the Map Studio icon opens the portal links, theme and sign out. On a phone the layers panel and the properties panel are bottom sheets of the same height, opened from two buttons at the bottom centre (`MapDock`) and closed with X. Only one panel is open at a time. On a wide screen the layers panel (left) and the properties (right: the settings bar and its panel) start open, together from 1100px. Each closes with X and leaves a button in its corner of the map to open it again; without a layer there are no properties to open. The X at the top of the settings bar closes the bar and its panel; the X in the panel closes only the panel. The button in the corner opens the bar without a panel.
 - **Catalogue tab** (left sidebar): lists the assets the user can see that a map can draw (vector datasets, hosted rasters, external services and tile services), with a search box and a type filter. Everything on a map comes from here; Map Studio has no import of its own. Add data first from *Catalogue → Create asset*.
 - **Attribute table**: opens from a layer, at the bottom between the panels. It can be resized, or collapsed to its header.
@@ -48,17 +48,31 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 - Marks on the map: the outline of the target, a ring at the snap (filled for a vertex, open for an edge), and a dot on every point of the shape that is on a snap.
 - The drawing library (Geoman) rounds to 7 decimals and only snaps to the shape it is editing. `Snapper.exact` puts the full coordinates back, and `useMap.ts` replaces the library's snapping, its pointer while a point is dragged, and its missing touch support.
 
+### Printing
+
+*Cetak peta* (Print map) among the map tools makes one sheet, A4 or A3, as PDF or PNG (`src/print/`, `components/PrintDialog.tsx`).
+
+- The sheet has a title and subtitle, the map, and if wanted the legend of the visible layers, the scale with a bar, and a north arrow. The date and the credits of the map data are always on it. A legend with more rows than fit ends with how many are missing.
+- The map is drawn again, off screen, at 200 dpi: it is not the screen enlarged. Lines and symbols have the size on paper they have on screen (a CSS pixel is 1/96 inch).
+- The scale is fixed (1:500 to 1:1,000,000), or fits what is visible between the panels, rounded up to two digits. It holds at the centre of the map when the PDF is printed at 100%. The scale on the toolbar is another one: it counts 0.28 mm per pixel, for the screen.
+- A tilted map is printed flat, because it has no scale; a turned one keeps its rotation. The automatic basemap is the light one.
+- Layers are drawn as they are in the editor, saved or not. Selections, measurements and pop-ups are left out.
+
 ## Decisions
+
+- **The browser draws the sheet, on a canvas.** Its preview and its file come from the same code, the paper size and scale are exact, and the server does nothing. Printing the page through the browser would keep text searchable, but its margins and scaling differ per browser. A renderer on the server would need a browser container.
+- **The PDF is written by hand** (`print/pdf.ts`): one page with one image, so no library is needed.
 
 - **Per-feature saves through sync,** not a whole-layer replace, so concurrent editors and Field users do not overwrite each other.
 
 ## Limits
 
+- A printed sheet has one layout and one page. The text in the PDF is part of the image, so it cannot be searched or copied.
 - Tables (datasets without geometry) cannot be layers.
 - No map editing from App Builder.
 - The API sends coordinates with 7 decimals (about 1 cm), so a snap is not more exact than that.
 
 ## Code
 
-- `apps/web/src/pages/MapStudioRoute.tsx`, `apps/web/src/app/`, `apps/web/src/components/layer-panel/`, `apps/web/src/components/edit-panel/`, `apps/web/src/components/MapControls.tsx`, `apps/web/src/components/MapTools.tsx`, `apps/web/src/components/DeployFieldDialog.tsx`
+- `apps/web/src/pages/MapStudioRoute.tsx`, `apps/web/src/app/`, `apps/web/src/components/layer-panel/`, `apps/web/src/components/edit-panel/`, `apps/web/src/components/MapControls.tsx`, `apps/web/src/components/MapTools.tsx`, `apps/web/src/components/DeployFieldDialog.tsx`, `apps/web/src/components/PrintDialog.tsx`, `apps/web/src/print/`
 - `apps/web/src/lib/snapping.ts`, `apps/web/src/lib/mapSync.ts`, `apps/web/src/lib/mapProject.ts`, `apps/web/src/lib/layerView.ts`, `apps/web/src/lib/mapInsets.ts`

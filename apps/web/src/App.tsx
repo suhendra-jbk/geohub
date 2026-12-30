@@ -38,6 +38,7 @@ import { useMeasurement } from './app/hooks/useMeasurement'
 import { useMapProject } from './app/hooks/useMapProject'
 import { SaveMapModal } from './app/components/SaveMapModal'
 import { DeployFieldDialog } from './components/DeployFieldDialog'
+import { PrintDialog } from './components/PrintDialog'
 import { AnalysisForm } from './components/analysis/AnalysisForm'
 import { Modal } from './components/ui/Modal'
 import { useAuth } from './auth'
@@ -309,6 +310,7 @@ export default function MapStudioApp() {
   // A deployment opens the saved map, so what is on screen has to be saved first.
   const [deployOpen, setDeployOpen] = useState(false)
   const [analysisOpen, setAnalysisOpen] = useState(false)
+  const [printOpen, setPrintOpen] = useState(false)
   const handleDeployField = useCallback(async () => {
     if (currentAssetId && !hasUnsavedChanges) return setDeployOpen(true)
     const save = await confirmDialog({
@@ -630,6 +632,7 @@ export default function MapStudioApp() {
               onSelectBasemap={setBasemapId}
               onSelectBookmark={(bm) => selectBookmark(bm.center, bm.zoom, bm.pitch, bm.bearing)}
               onExportScreenshot={exportScreenshot}
+              onPrint={() => setPrintOpen(true)}
               onAnalyse={can(user, 'content:create') ? () => setAnalysisOpen(true) : undefined}
               measurementMode={measurementMode}
               onSetMeasurementMode={setMeasurementMode}
@@ -847,6 +850,22 @@ export default function MapStudioApp() {
             mapTitle={projectName}
             layers={layers}
             onClose={() => setDeployOpen(false)}
+          />
+        )}
+        {printOpen && (
+          <PrintDialog
+            title={projectName}
+            layers={layers}
+            basemapId={basemapId}
+            view={{
+              lng: mapCoords.lng,
+              lat: mapCoords.lat,
+              zoom: mapCoords.zoom,
+              bearing: mapCoords.bearing,
+              w: Math.max(100, (mapContainer.current?.clientWidth ?? 800) - left - right),
+              h: Math.max(100, (mapContainer.current?.clientHeight ?? 600) - bottom)
+            }}
+            onClose={() => setPrintOpen(false)}
           />
         )}
         {analysisOpen && (
