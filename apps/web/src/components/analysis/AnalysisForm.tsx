@@ -4,14 +4,17 @@ import { Plus, Trash2 } from 'lucide-react'
 import { fetchFolders, type ContentFolder } from '../../services/api'
 import {
   MAX_STATS,
+  STAT_OPS,
   analysisInputs,
   familyOf,
   getAnalysis,
   metres,
+  nextStat,
   fieldChoices,
   startAnalysis,
   toSettings,
   type AnalysisTool,
+  type Family,
   type Stat,
   type StatOp,
   type ToolId
@@ -19,6 +22,7 @@ import {
 import type { PortalAsset } from '../../types/portal'
 import { tx } from '../../i18n'
 import { errMsg } from '../asset/AssetPanels'
+import { Loading } from '../ui/Loading'
 import '../datasource/datasource.css'
 import '../../styles/form-builder.css'
 
@@ -31,7 +35,15 @@ const statLabel = (op: StatOp) =>
     min: tx('Minimum', 'Minimum'),
     max: tx('Maksimum', 'Maximum')
   })[op]
-const OPS: StatOp[] = ['sum', 'avg', 'min', 'max']
+const familyLabel = (f: Family) =>
+  ({
+    point: tx('Titik', 'Point'),
+    line: tx('Garis', 'Line'),
+    polygon: tx('Poligon', 'Polygon')
+  })[f]
+
+/** Of what takes the place of the form, which had the focus, and of an error: it may be out of sight. */
+const takeFocus = (el: HTMLElement | null) => el?.focus()
 
 interface ToolText {
   name: string
@@ -179,16 +191,15 @@ export function AnalysisForm({
   if (text.other && !other) missing.push(text.other.toLowerCase())
   if (wantsDistance && !distanceM)
     missing.push(tx('jarak (paling jauh 100 km)', 'distance (at most 100 km)'))
-  if (
-    text.stats &&
-    stats.some((s, i) => stats.findIndex((o) => o.field === s.field && o.op === s.op) !== i)
-  )
-    missing.push(tx('statistik yang berbeda-beda', 'statistics that differ'))
   if (!title.trim()) missing.push(tx('judul', 'title'))
+  const twice =
+    !!text.stats &&
+    stats.some((s, i) => stats.findIndex((o) => o.field === s.field && o.op === s.op) !== i)
+  const newStat = stats.length < MAX_STATS ? nextStat(stats, numbers) : undefined
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy || missing.length > 0) return
+    if (busy || twice || missing.length > 0) return
     setBusy(true)
     setError(null)
     try {
@@ -238,14 +249,14 @@ export function AnalysisForm({
   }
 
   const alert = error && (
-    <div className="gh-alert err" role="alert">
+    <div className="gh-alert err" role="alert" ref={takeFocus} tabIndex={-1}>
       {error}
     </div>
   )
 
   if (done)
     return (
-      <div className="ds-form">
+      <div key="done" className="an-state" ref={takeFocus} tabIndex={-1}>
         <p role="status">
           {tx('Selesai: {n} fitur di dataset', 'Finished: {n} features in the dataset', {
             n: done.count
@@ -286,6 +297,27 @@ export function AnalysisForm({
       </div>
     )
 
+  if (busy)
+    return (
+      <div key="busy" className="an-state" ref={takeFocus} tabIndex={-1}>
+        <Loading label={tx('Analisis sedang diproses…', 'The analysis is running…')} />
+        <p>
+          {tx('Sedang membuat dataset', 'Making the dataset')} <strong>{title.trim()}</strong>
+        </p>
+        <p className="gh-muted small">
+          {tx(
+            'Anda boleh menutup ini. Kalau berhasil, hasilnya muncul di Katalog.',
+            'You can close this. If it succeeds, the result will be in the Catalogue.'
+          )}
+        </p>
+        <div className="fm-dialog-foot">
+          <button type="button" className="gh-btn ghost" onClick={onClose}>
+            {tx('Tutup', 'Close')}
+          </button>
+        </div>
+      </div>
+    )
+
   const pick = (label: string, value: string, set: (v: string) => void, from: PortalAsset[]) => (
     <label>
       <span>{label} *</span>
@@ -293,18 +325,22 @@ export function AnalysisForm({
         <option value="">
           {datasets ? tx('Pilih dataset', 'Choose a dataset') : tx('Memuat…', 'Loading…')}
         </option>
-        {from.map((d) => (
-          <option key={d.id} value={d.id}>
-            {d.title}
-          </option>
-        ))}
+        {from.map((d) => {
+          const family = familyOf(d)
+          return (
+            <option key={d.id} value={d.id}>
+              {d.title}
+              {family && ` (${familyLabel(family).toLowerCase()})`}
+            </option>
+          )
+        })}
       </select>
     </label>
   )
 
   return (
     <form className="ds-form" onSubmit={(e) => void submit(e)} noValidate>
-      <fieldset className="ds-form" disabled={busy}>
+      <fieldset className="ds-form">
         <fieldset>
           <legend>{tx('Alat', 'Tool')}</legend>
           <div className="ds-options">
@@ -408,7 +444,7 @@ export function AnalysisForm({
                     value={s.op}
                     onChange={(e) => change({ op: e.target.value as StatOp })}
                   >
-                    {OPS.map((op) => (
+                    {STAT_OPS.map((op) => (
                       <option key={op} value={op}>
                         {statLabel(op)}
                       </option>
@@ -437,12 +473,12 @@ export function AnalysisForm({
                 </div>
               )
             })}
-            {stats.length < MAX_STATS && (
+            {newStat && (
               <button
                 type="button"
                 className="gh-btn ghost small"
                 style={{ justifySelf: 'start' }}
-                onClick={() => setStats([...stats, { field: numbers[0].name, op: 'sum' }])}
+                onClick={() => setStats([...stats, newStat])}
               >
                 <Plus size={14} strokeWidth={1.75} /> {tx('Tambah statistik', 'Add a statistic')}
               </button>
@@ -490,13 +526,13 @@ export function AnalysisForm({
         )}
       </fieldset>
       <p className="gh-muted small" role="status">
-        {busy
-          ? tx(
-              'Sedang diproses. Anda boleh menutup ini; hasilnya akan muncul di Katalog.',
-              'Working on it. You can close this; the result will be in the Catalogue.'
-            )
-          : missing.length > 0
-            ? tx('Lengkapi: {list}', 'Still needed: {list}', { list: missing.join(', ') })
+        {missing.length > 0
+          ? tx('Lengkapi: {list}', 'Still needed: {list}', { list: missing.join(', ') })
+          : twice
+            ? tx(
+                'Ada statistik yang sama. Ubah atau hapus salah satunya.',
+                'Two statistics are the same. Change or remove one.'
+              )
             : tx(
                 'Hasilnya dataset baru yang tidak ikut berubah dengan sumbernya.',
                 'The result is a new dataset that does not follow changes of its sources.'
@@ -505,10 +541,10 @@ export function AnalysisForm({
       {alert}
       <div className="fm-dialog-foot">
         <button type="button" className="gh-btn ghost" onClick={onClose}>
-          {busy ? tx('Tutup', 'Close') : tx('Batal', 'Cancel')}
+          {tx('Batal', 'Cancel')}
         </button>
-        <button type="submit" className="gh-btn" disabled={busy || missing.length > 0}>
-          {busy ? tx('Memproses…', 'Working…') : tx('Jalankan', 'Run')}
+        <button type="submit" className="gh-btn" disabled={twice || missing.length > 0}>
+          {tx('Jalankan', 'Run')}
         </button>
       </div>
     </form>
