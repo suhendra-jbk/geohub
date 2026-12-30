@@ -8,18 +8,23 @@ import type { Place } from './LocationField'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 const CLOSE = 17
+/** Further out than this a finger covers more than about 50 metres: too rough to place the pin. */
+const PRECISE = 15
 
 export default function PlaceMap({
   value,
   extent,
   disabled,
   onChange,
+  onFar,
   onFail
 }: {
   value: Place | undefined
   extent?: [number, number, number, number] | null
   disabled: boolean
   onChange: (p: Place) => void
+  /** The map was tapped too far out: it zoomed in there instead of placing the pin. */
+  onFar: () => void
   onFail: () => void
 }) {
   const el = useRef<HTMLDivElement>(null)
@@ -31,9 +36,9 @@ export default function PlaceMap({
     DEFAULT_BASEMAP
   ).styleSpec
   // The map outlives a render, so its events read what is current.
-  const now = useRef({ value, onChange, onFail })
+  const now = useRef({ value, onChange, onFar, onFail })
   useEffect(() => {
-    now.current = { value, onChange, onFail }
+    now.current = { value, onChange, onFar, onFail }
   })
 
   useEffect(() => {
@@ -80,7 +85,13 @@ export default function PlaceMap({
       credits?.classList.remove('maplibregl-compact-show')
       credits?.removeAttribute('open')
     })
-    map.on('click', (e) => !disabled && put(e.lngLat))
+    map.on('click', (e) => {
+      if (disabled) return
+      if (map.getZoom() >= PRECISE) return put(e.lngLat)
+      // In steps: straight to the end, the spot people meant could be off the map.
+      map.easeTo({ center: e.lngLat, zoom: Math.min(map.getZoom() + 3, CLOSE), duration: 400 })
+      now.current.onFar()
+    })
     const color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
     const marker = new maplibregl.Marker({ color, draggable: !disabled })
     marker.on('dragend', () => put(marker.getLngLat()))

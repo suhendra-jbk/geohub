@@ -8,8 +8,18 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - Map Studio: print a map to PDF or PNG, on A4 or A3, at a fixed scale, with a title, legend, scale bar and north arrow.
 - WFS 2.0 output (read-only) at `/ogc/wfs`, for ArcGIS and older desktop GIS that cannot read OGC API Features. `/ogc/wfs/{dataset id}` is the same service with one dataset. Sharing and the row and column policies apply as everywhere else.
 - Desktop programs that only know a user name and a password can sign in to WFS with an API key as the password.
+- The page of a dataset has a tab *Integrations* with the URLs for other programs, and how to use each of them.
+- Public maps and apps can be embedded in other sites. *Embed* on their page gives the code and tells which of their data is not public. `GEOHUB_EMBED_ORIGINS` limits the sites that may do so.
+- The public page of a map shows the map, with its legend and pop-ups.
+
+### Changed
+- The OGC API Features URL of a dataset moved from *Overview* to *Integrations*.
+- Form Builder: after the first publication it offers to send the form to GeoHub Field. The same button is in the form settings.
+- GeoHub Field: lists of records show dates and yes/no answers the way people write them.
 
 ### Fixed
+- Forms: tapping the small map of a location question while it shows a whole region zooms in first. The pin could land hundreds of metres off.
+- GeoHub Field: the message after saving no longer covers the button to fill in the next form.
 - On a phone, the layer buttons of Map Studio no longer cover its dialogs.
 
 ## [0.20.1] - 2026-12-29

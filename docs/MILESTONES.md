@@ -185,5 +185,5 @@ Follow-ups to [hosted rasters](modules/raster.md): raster layers in App Builder'
 Follow-ups to [single sign-on and two-step verification](modules/sso-mfa.md): forced MFA by role, WebAuthn and per-organization providers remain.
 
 Feature candidates, in priority order:
-1. **Map printing, embed codes and signed webhooks**. Webhooks would let other systems react to new Field submissions.
+1. **Signed webhooks**. They would let other systems react to new Field submissions.
 2. Later: **3D Tiles, BIM (IFC) and LiDAR (COPC)**, for facility and building management.

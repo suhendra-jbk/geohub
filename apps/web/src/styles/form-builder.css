@@ -254,6 +254,9 @@
 .fm-panel-foot > .fm-remove {
   color: var(--danger);
 }
+.fm-send {
+  margin-top: var(--space-3);
+}
 .fm-panel-title {
   margin: var(--space-4) 0 var(--space-2);
   font-size: var(--text-base);

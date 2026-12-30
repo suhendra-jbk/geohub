@@ -43,7 +43,7 @@ The layout is that of the [App Builder](app-builder.md): the types of questions 
 
 ### Answers
 
-- **Location:** a form that is filled in on its own, as in the preview, has a small map in the question: tap it, drag the pin, or use GPS. In GeoHub Field the point is set on the map of Field. Lines and polygons can only be drawn there.
+- **Location:** a form that is filled in on its own, as in the preview, has a small map in the question: tap it, drag the pin, or use GPS. While the map shows more than a neighbourhood, a tap zooms in there instead of placing the pin. In GeoHub Field the point is set on the map of Field. Lines and polygons can only be drawn there.
 - A condition on a date with a time compares the day.
 - The answer of a question that is not shown counts as empty for the conditions of others, and is not asked for.
 - No answer is *not equal* to any value, and *equal* to none.
@@ -68,7 +68,7 @@ The layout is that of the [App Builder](app-builder.md): the types of questions 
 
 ### In GeoHub Field
 
-- A form is chosen for each dataset officers can edit, related tables included, on the page of the [Field collection](sync-field.md#field-collections) or in *Deploy to Field*. *Send to GeoHub Field*, on the page of a published form, puts it in a [collection without a map](sync-field.md#collections-without-a-map). Without a form, Field makes the form from the schema.
+- A form is chosen for each dataset officers can edit, related tables included, on the page of the [Field collection](sync-field.md#field-collections) or in *Deploy to Field*. *Send to GeoHub Field*, on the page of a published form and in the Form Builder, puts it in a [collection without a map](sync-field.md#collections-without-a-map). Without a form, Field makes the form from the schema.
 - The published version is stored with the collection on the device and follows a newer one at the next sync. A form that is open or was not saved keeps the version it started with.
 - The location question holds the coordinates and the *Add point* button; the point itself is placed on the map. In a collection without a map, the question has a small map and *Use GPS*; a line or polygon is drawn on a full-screen map.
 - **Hidden answers** are remembered while the form is open.

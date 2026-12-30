@@ -6,14 +6,17 @@ import { LocationField, type Place } from './LocationField'
 
 // Stands for a tap on the map, which needs WebGL.
 vi.mock('./PlaceMap', () => ({
-  default: ({ onChange }: { onChange: (p: Place) => void }) => (
-    <button
-      onClick={() =>
-        onChange({ geometry: { type: 'Point', coordinates: [107, -6] }, accuracy: null })
-      }
-    >
-      peta
-    </button>
+  default: ({ onChange, onFar }: { onChange: (p: Place) => void; onFar: () => void }) => (
+    <>
+      <button onClick={onFar}>jauh</button>
+      <button
+        onClick={() =>
+          onChange({ geometry: { type: 'Point', coordinates: [107, -6] }, accuracy: null })
+        }
+      >
+        peta
+      </button>
+    </>
   )
 }))
 afterEach(() => {
@@ -60,6 +63,15 @@ it('a late GPS position does not move a pin placed by hand', async () => {
   await click(button('peta'))
   answer.ok(fix)
   await settle()
+  expect(status()).toBe('-6.000000, 107.000000')
+})
+
+it('a tap too far out places no pin, and says why', async () => {
+  await start()
+  await click(button('jauh'))
+  expect(status()).toContain('Peta diperbesar')
+  expect(last).toHaveBeenLastCalledWith(undefined)
+  await click(button('peta'))
   expect(status()).toBe('-6.000000, 107.000000')
 })
 

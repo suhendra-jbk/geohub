@@ -12,12 +12,12 @@ What GeoHub can do, and what a comparable web GIS (ArcGIS Online) has that GeoHu
 | Catalogue | 7 | 9 | 78% |
 | Data | 9 | 14 | 64% |
 | Data sources and integration | 7 | 12 | 58% |
-| Map Studio | 8 | 13 | 62% |
-| App Builder | 7 | 13 | 54% |
+| Map Studio | 9 | 13 | 69% |
+| App Builder | 8 | 13 | 62% |
 | GeoHub Field and forms | 9 | 17 | 53% |
 | Analysis and location services | 5 | 8 | 63% |
 | Operation | 5 | 8 | 63% |
-| **Total** | 67 | 108 | 62% |
+| **Total** | 69 | 108 | 64% |
 
 <!-- progress:end -->
 
@@ -109,7 +109,7 @@ Details: [Map Studio](modules/map-studio.md)
 - [ ] Related records in pop-ups
 - [ ] Time slider
 - [x] Printing to PDF or PNG with title, legend and scale
-- [ ] Sharing a map as embed code
+- [x] Sharing a public map as embed code
 - [ ] 3D terrain and scenes
 
 ## App Builder
@@ -127,7 +127,7 @@ Details: [App Builder](modules/app-builder.md)
 - [ ] Hosted rasters in a map widget
 - [ ] Live refresh while the app is open
 - [ ] Draft of an app, apart from the published one
-- [ ] Sharing an app as embed code
+- [x] Sharing a public app as embed code
 - [ ] Story pages (text and maps that follow the reader)
 
 ## GeoHub Field and forms

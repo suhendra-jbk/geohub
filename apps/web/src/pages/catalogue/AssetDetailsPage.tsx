@@ -14,6 +14,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Code2,
   FileDown,
   FileText,
   Folder as FolderIcon,
@@ -90,6 +91,7 @@ import {
 import { Markdown } from '../../components/Markdown'
 import { SchemaEditor } from '../../components/SchemaEditor'
 import { ExportDialog } from '../../components/ExportDialog'
+import { EmbedDialog } from '../../components/EmbedDialog'
 import { FilePanel, PoliciesPanel, SharingPanel, errMsg } from '../../components/asset/AssetPanels'
 import { FieldDeploymentPanel } from '../../components/asset/FieldDeploymentPanel'
 import { FormPanel } from '../../components/asset/FormPanel'
@@ -151,6 +153,7 @@ export function AssetDetailsPage() {
   const [error, setError] = useState<string | null>(null)
   const [folders, setFolders] = useState<ContentFolder[]>([])
   const [exporting, setExporting] = useState(false)
+  const [embedding, setEmbedding] = useState(false)
 
   const [relations, setRelations] = useState<AssetRelation[]>([])
   const load = useCallback(async () => {
@@ -312,6 +315,11 @@ export function AssetDetailsPage() {
               <FileDown size={15} strokeWidth={1.75} /> {tx('Ekspor', 'Export')}
             </button>
           )}
+          {(asset.type === 'map' || asset.type === 'app') && (
+            <button className="gh-btn ghost" onClick={() => setEmbedding(true)}>
+              <Code2 size={15} strokeWidth={1.75} /> {tx('Sematkan', 'Embed')}
+            </button>
+          )}
           <button
             className={`ui-icon-btn fav ${asset.favorited ? 'on' : ''}`}
             onClick={() => void toggleFav()}
@@ -352,6 +360,7 @@ export function AssetDetailsPage() {
           onDeleted={() => navigate('/catalogue', { replace: true })}
         />
       )}
+      {embedding && <EmbedDialog asset={asset} onClose={() => setEmbedding(false)} />}
       {exporting && <ExportDialog asset={asset} onClose={() => setExporting(false)} />}
     </div>
   )

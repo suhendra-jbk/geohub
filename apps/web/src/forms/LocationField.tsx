@@ -82,6 +82,14 @@ export function LocationField({
             extent={extent}
             disabled={disabled}
             onChange={change}
+            onFar={() =>
+              setNote(
+                tx(
+                  'Peta diperbesar. Ketuk lagi sampai pin tertaruh di tempatnya.',
+                  'The map zoomed in. Tap again until the pin is on the spot.'
+                )
+              )
+            }
             onFail={() => setNoMap(true)}
           />
         </Suspense>
