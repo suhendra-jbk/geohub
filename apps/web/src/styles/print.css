@@ -33,6 +33,9 @@
   min-height: 1.4em;
   margin: 0;
 }
+.print-dialog .ds-actions {
+  justify-content: flex-end;
+}
 @media (max-width: 768px) {
   .print-body {
     grid-template-columns: minmax(0, 1fr);

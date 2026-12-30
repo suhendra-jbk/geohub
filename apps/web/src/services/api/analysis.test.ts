@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { familyOf, fieldChoices, metres, toSettings, type AnalysisChoice } from './analysis'
+import {
+  familyOf,
+  fieldChoices,
+  metres,
+  nextStat,
+  toSettings,
+  type AnalysisChoice,
+  type Stat
+} from './analysis'
 
 describe('metres', () => {
   it('reads a distance with a point or a comma', () => {
@@ -11,6 +19,17 @@ describe('metres', () => {
     for (const t of ['', '0', '-5', 'abc', '1.000,5']) expect(metres(t, 'm')).toBeNull()
     expect(metres('101', 'km')).toBeNull()
   })
+})
+
+it('adds a statistic that is not there yet', () => {
+  const fields = [
+    { name: 'a', label: 'A' },
+    { name: 'b', label: 'B' }
+  ]
+  const stats: Stat[] = []
+  for (let s = nextStat(stats, fields); s; s = nextStat(stats, fields)) stats.push(s)
+  expect(stats.map((s) => s.field + s.op).join()).toBe('asum,aavg,amin,amax,bsum,bavg,bmin,bmax')
+  expect(nextStat([{ field: 'b', op: 'sum' }], fields)).toEqual({ field: 'b', op: 'avg' })
 })
 
 describe('datasets', () => {

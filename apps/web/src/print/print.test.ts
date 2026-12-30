@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { metersPerPixel } from '../lib/scaleBar'
+import { legendLines } from './draw'
 import { jpegToPdf } from './pdf'
 import {
   flowLegend,
@@ -58,14 +59,58 @@ describe('flowLegend', () => {
   const lines = (n: number): LegendLine[] =>
     Array.from({ length: n }, (_, i) => ({ kind: 'entry', text: String(i) }))
   const more = (n: number): LegendLine => ({ kind: 'more', text: `+${n}` })
+  const again = (l: LegendLine): LegendLine => ({ ...l, text: `${l.text} again` })
 
   it('fills columns from top to bottom', () => {
-    expect(flowLegend(lines(5), 3, 2, more).map((c) => c.length)).toEqual([3, 2])
+    expect(flowLegend(lines(5), 3, 2, more, again).map((c) => c.length)).toEqual([3, 2])
   })
   it('counts what does not fit', () => {
-    const out = flowLegend(lines(10), 3, 2, more).flat()
+    const out = flowLegend(lines(10), 3, 2, more, again).flat()
     expect(out).toHaveLength(6)
     expect(out[5].text).toBe('+5')
+  })
+  it('names a layer again where it goes on, and only there', () => {
+    const of = (...l: [LegendLine['kind'], string][]) =>
+      flowLegend(
+        l.map(([kind, text]) => ({ kind, text })),
+        3,
+        2,
+        more,
+        again
+      ).map((c) => c.map((x) => x.text).join())
+    const lamps = [
+      ['layer', 'Lamps'],
+      ['entry', 'good'],
+      ['entry', 'bad']
+    ] as [LegendLine['kind'], string][]
+    expect(of(...lamps, ['entry', 'broken'])).toEqual(['Lamps,good,bad', 'Lamps again,broken'])
+    expect(of(...lamps, ['single', 'Roads'], ['entry', 'x'])).toEqual(['Lamps,good,bad', 'Roads,x'])
+    expect(of(...lamps, ['entry', '1'], ['entry', '2'], ['entry', '3'])).toEqual([
+      'Lamps,good,bad',
+      'Lamps again,1,+2'
+    ])
+  })
+})
+
+describe('legendLines', () => {
+  it('is as transparent as the map', () => {
+    const layer = (geometryType: string, style = {}) =>
+      ({
+        id: 'l',
+        name: 'L',
+        itemType: 'vector',
+        geometryType,
+        visible: true,
+        opacity: 0.5,
+        style
+      }) as never
+    const [area, own, dot] = legendLines([
+      layer('Polygon'),
+      layer('Polygon', { fillOpacity: 0.8 }),
+      layer('Point')
+    ])
+    expect([area, own, dot].map((l) => l.symbol?.alpha)).toEqual([0.2, 0.4, 0.45])
+    expect(area).toMatchObject({ kind: 'single', symbol: { edgeAlpha: 0.5 } })
   })
 })
 

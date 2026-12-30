@@ -65,7 +65,9 @@ export function sheetLayout(
     }
   }
   // As high as its rows need, up to a limit; not so low that every layer is split over columns.
-  const rows = Math.max(4, Math.ceil(has.legend / legendGrid({ w: inner, h: 0 }).columns))
+  // Every column but the first may start with the name of its layer.
+  const { columns } = legendGrid({ w: inner, h: 0 })
+  const rows = Math.max(4, Math.ceil((has.legend + columns - 1) / columns))
   const lh = Math.min(paper === 'a3' ? 70 : 50, LEGEND_HEAD + rows * LEGEND_ROW)
   return {
     w,
@@ -95,21 +97,39 @@ export function scaleOfView(
 }
 
 export interface LegendLine {
-  kind: 'layer' | 'field' | 'entry' | 'ramp' | 'more'
+  /** `layer` heads the lines below it; `single` is a layer with one symbol. */
+  kind: 'layer' | 'single' | 'field' | 'entry' | 'ramp' | 'more'
   text: string
 }
 
-/** Rows and columns of the legend. What does not fit is counted in a last line, never dropped silently. */
+/**
+ * Rows and columns of the legend. A layer that goes on in the next column has its name there again
+ * (`again`). What does not fit is counted in a last line, never dropped silently.
+ */
 export function flowLegend<T extends LegendLine>(
   lines: T[],
   rows: number,
   columns: number,
-  more: (n: number) => T
+  more: (n: number) => T,
+  again: (layer: T) => T
 ): T[][] {
-  const room = Math.max(1, rows * columns)
-  const shown =
-    lines.length > room ? [...lines.slice(0, room - 1), more(lines.length - room + 1)] : lines
-  const out: T[][] = []
-  for (let i = 0; i < shown.length; i += rows) out.push(shown.slice(i, i + rows))
+  const out: T[][] = [[]]
+  let layer: T | null = null
+  for (const [i, line] of lines.entries()) {
+    let column = out[out.length - 1]
+    if (column.length === rows) {
+      if (out.length === columns) {
+        // Its last line makes room for the count, which includes it.
+        column[rows - 1] = more(lines.length - i + 1)
+        return out
+      }
+      out.push((column = []))
+      if (layer && rows > 1 && line.kind !== 'layer' && line.kind !== 'single')
+        column.push(again(layer))
+    }
+    if (line.kind === 'layer') layer = line
+    if (line.kind === 'single') layer = null
+    column.push(line)
+  }
   return out
 }
