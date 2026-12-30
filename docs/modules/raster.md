@@ -15,6 +15,7 @@ Host an orthophoto or a DEM as a `raster` asset and show it as a layer in Map St
 - **Reading**: `GET /api/assets/{id}/raster/cog` forwards `Range` requests to storage and streams the answer. It checks the asset's access on every request (404 when the caller has none, or the raster is not `ready`) and answers `Cache-Control: private, max-age=60`. There is no bucket CORS to configure, because the browser only talks to the API.
 - **Map Studio**: a `ready` raster is listed in the catalog next to the datasets. The layer is a MapLibre `raster` source on `cog://<origin>/api/assets/<id>/raster/cog`, read in the browser with `@geomatico/maplibre-cog-protocol` (geotiff.js). The protocol fetches with its own `fetch`, so the web client passes it the session's access token as `Authorization` and renews it on each token refresh. A single-band numeric raster (not `Byte`) gets a `#color:BrewerSpectral9,<min>,<max>,c` ramp; imagery draws as stored. The layer keeps its extent, so *Zoom* works after a reload.
 - **Style** (Map Studio, *Gaya* tab): a single-band raster can use a color ramp (the COG protocol's `#color:ramp,min,max` fragment, so changing it rebuilds the source); every hosted raster has brightness, contrast, saturation, hue and resampling (MapLibre raster paint). Imagery with several bands keeps its own colors. The settings are saved in the map as `rasterStyle`.
+- **Terrain**: a single-band raster that is not 8-bit can be the ground of a map; see [Map Studio](map-studio.md#buildings-and-terrain-in-3d).
 - **Audit**: `raster.processed` and `raster.error`.
 
 ## Decisions
@@ -26,5 +27,5 @@ Host an orthophoto or a DEM as a `raster` asset and show it as a layer in Map St
 ## Limits
 
 - Access is per asset (ACL); rasters have no row or field policies.
-- Not yet: raster layers in App Builder's linked Map widget (it shares the renderer, untested), a color ramp chooser, band math, hillshade and 3D terrain, files above the upload cap, and removing the object when an asset is deleted while it is processing.
+- Not yet: raster layers in App Builder's linked Map widget (it shares the renderer, untested), a color ramp chooser, band math, hillshade as a style of its own, files above the upload cap, and removing the object when an asset is deleted while it is processing.
 - Memory: reprojection runs in the `geohub-ingest` child under its memory and CPU limits; very large rasters can hit them. Measure before raising `MAX_UPLOAD_BYTES`.

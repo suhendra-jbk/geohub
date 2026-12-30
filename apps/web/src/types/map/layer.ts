@@ -31,7 +31,6 @@ export interface LayerStyle {
   circleRadius: number
   circleStrokeColor: string
   circleStrokeWidth: number
-  extrusionHeight?: number
   labelField?: string
   showLabels?: boolean
 }
@@ -233,8 +232,33 @@ export interface RasterStyle {
   resampling?: 'linear' | 'nearest'
 }
 
+/** Polygons raised to a height, such as buildings. */
+export interface LayerExtrusion {
+  enabled: boolean
+  /** Number field with the height; without one every feature has the fallback height. */
+  field?: string
+  /** What the field counts: metres, or floors of `floorHeight` metres. */
+  unit: 'm' | 'floors'
+  floorHeight: number
+  /** Metres, for features without a value. */
+  fallback: number
+}
+
+/** A DEM as the ground of the map. */
+export interface LayerTerrain {
+  enabled: boolean
+  /** Times the real height, for the ground and the buildings on it. */
+  exaggeration: number
+  /** Only the ground: the colors of the raster are not drawn. */
+  hideImage?: boolean
+  /** Shaded slopes; on unless false. */
+  shade?: boolean
+}
+
 export interface LayerItemConfig {
   rasterStyle?: RasterStyle
+  extrusion?: LayerExtrusion
+  terrain?: LayerTerrain
   filter?: LayerFilter
   renderer?: LayerRenderer
   popup?: LayerPopup

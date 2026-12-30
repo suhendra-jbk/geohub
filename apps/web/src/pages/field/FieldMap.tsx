@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { maplibregl, transformRequest } from '../../lib/maplibre'
 import { queryableLayerIds, resetLayerOrder, styleReady, syncLayersToMap } from '../../lib/mapSync'
+import { flatLayers } from '../../lib/scene3d'
 import { emptyGeometry, ownTargets, type Handle } from '../../lib/geometryEdit'
 import { Snapper } from '../../lib/snapping'
 import { getGeoJsonBounds } from '../../services/gisUtils'
@@ -269,7 +270,8 @@ export function FieldMap({
     draw.current = () => {
       const map = mapRef.current
       if (!map || !styleReady(map)) return
-      syncLayersToMap(map, layers, lit ? { layerId: lit, fid: litFid } : null)
+      // Flat: a tap has to hit the ground, not a wall in front of it.
+      syncLayersToMap(map, flatLayers(layers), lit ? { layerId: lit, fid: litFid } : null)
       for (const id of ['field-unsent', 'field-draft', 'field-gps'])
         if (!map.getSource(id))
           map.addSource(id, { type: 'geojson', data: overlay.current[id] ?? EMPTY })

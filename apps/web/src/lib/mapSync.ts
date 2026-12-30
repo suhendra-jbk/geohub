@@ -1,12 +1,23 @@
 import * as maplibregl from 'maplibre-gl'
 import { LayerItem } from '../types/map'
 import { buildRenderData, colorExpression, layerLabels, sizeExpression } from './layerView'
-import { cogSourceUrl, isCogLayer, registerCogProtocol } from './cog'
+import { cogSourceUrl, demSourceUrl, isCogLayer, registerCogProtocol } from './cog'
 import { cogRenderUrl, rasterPaint } from './rasterStyle'
+import { extrusionOf, heightExpression, terrainLayer } from './scene3d'
 
 /** Sub-layers per map layer, bottom to top. */
-const GEOMETRY_SUFFIXES = ['raster', 'fill', 'stroke', 'line', 'circle', 'hl', 'label'] as const
-const SUFFIX_RE = /^(.+)-(fill|stroke|circle|line|label|raster|hl)$/
+const GEOMETRY_SUFFIXES = [
+  'raster',
+  'shade',
+  'fill',
+  'stroke',
+  'line',
+  'extrude',
+  'circle',
+  'hl',
+  'label'
+] as const
+const SUFFIX_RE = /^(.+)-(fill|stroke|extrude|circle|line|label|raster|hl)$/
 
 export function sourceId(layerId: string): string {
   return 'source-' + layerId
@@ -20,7 +31,7 @@ export function styledLayerId(layerId: string, suffix: string): string {
 export function queryableLayerIds(map: maplibregl.Map, layerIds: string[]): string[] {
   const out: string[] = []
   layerIds.forEach((id) => {
-    ;['fill', 'line', 'circle', 'stroke'].forEach((s) => {
+    ;['extrude', 'fill', 'line', 'circle', 'stroke'].forEach((s) => {
       const lid = styledLayerId(id, s)
       if (map.getLayer(lid)) out.push(lid)
     })
@@ -41,8 +52,10 @@ export function syncLayersToMap(
   layers: LayerItem[],
   highlight?: { layerId: string; fid: number } | null
 ): void {
+  const ground = terrainLayer(layers)
   layers.forEach((layer) => {
     try {
+      const terrainOnly = layer === ground && !!ground.terrain.hideImage
       const srcId = sourceId(layer.id)
       const visibility: 'visible' | 'none' = layer.visible ? 'visible' : 'none'
       const srcLayer = layer.sourceType === 'vector' ? layer.sourceLayer : undefined
@@ -69,7 +82,7 @@ export function syncLayersToMap(
           srcId,
           undefined,
           'raster',
-          visibility,
+          terrainOnly ? 'none' : visibility,
           rasterPaint(layer) as Paint
         )
         return
@@ -135,12 +148,30 @@ export function syncLayersToMap(
       const isLine = layer.geometryType === 'LineString' || layer.geometryType === 'MultiLineString'
       const isPoint = layer.geometryType === 'Point' || layer.geometryType === 'MultiPoint'
 
-      // 2. Polygons (fill + outline)
+      const fid = highlight && highlight.layerId === layer.id ? highlight.fid : -1
+
+      // 2. Polygons (fill + outline, or walls and roof)
       if (isPoly) {
-        syncPaintLayer(map, styledLayerId(layer.id, 'fill'), srcId, srcLayer, 'fill', visibility, {
-          'fill-color': colorExpression(layer, s.fillColor || '#0ea5e9'),
-          'fill-opacity': layer.opacity * (s.fillOpacity ?? 0.4)
-        })
+        const color = colorExpression(layer, s.fillColor || '#0ea5e9')
+        const raised = extrusionOf(layer)
+        const extrudeId = styledLayerId(layer.id, 'extrude')
+        syncPaintLayer(
+          map,
+          styledLayerId(layer.id, 'fill'),
+          srcId,
+          srcLayer,
+          'fill',
+          raised ? 'none' : visibility,
+          { 'fill-color': color, 'fill-opacity': layer.opacity * (s.fillOpacity ?? 0.4) }
+        )
+        if (raised)
+          syncPaintLayer(map, extrudeId, srcId, srcLayer, 'fill-extrusion', visibility, {
+            'fill-extrusion-color':
+              fid < 0 ? color : ['case', ['==', ['get', '__fid'], fid], HL_COLOR, color],
+            'fill-extrusion-height': heightExpression(raised, ground?.terrain.exaggeration),
+            'fill-extrusion-opacity': layer.opacity
+          })
+        else if (map.getLayer(extrudeId)) map.removeLayer(extrudeId)
         syncPaintLayer(
           map,
           styledLayerId(layer.id, 'stroke'),
@@ -196,7 +227,6 @@ export function syncLayersToMap(
 
       // 5. Selection highlight (pop-up feature)
       if (!srcLayer) {
-        const fid = highlight && highlight.layerId === layer.id ? highlight.fid : -1
         const hlFilter = ['==', ['get', '__fid'], fid]
         if (isPoint) {
           syncPaintLayer(
@@ -268,7 +298,52 @@ export function syncLayersToMap(
     // style may be mid-switch (basemap change); next sync retries
   }
 
+  syncTerrain(map, ground)
   orderLayers(map, layers)
+}
+
+const TERRAIN_SOURCE = 'geohub-terrain'
+/** MapLibre wants the shading to have a source of its own. */
+const SHADE_SOURCE = 'geohub-shade'
+
+/** Back to flat ground. */
+export function clearTerrain(map: maplibregl.Map): void {
+  for (const l of map.getStyle()?.layers ?? [])
+    if ('source' in l && l.source === SHADE_SOURCE) map.removeLayer(l.id)
+  if (map.getSource(SHADE_SOURCE)) map.removeSource(SHADE_SOURCE)
+  if (!map.getSource(TERRAIN_SOURCE)) return
+  map.setTerrain(null)
+  map.removeSource(TERRAIN_SOURCE)
+}
+
+/** The ground of the map: raised by a DEM, or flat. */
+function syncTerrain(map: maplibregl.Map, ground: ReturnType<typeof terrainLayer>): void {
+  try {
+    const src = map.getSource(TERRAIN_SOURCE) as unknown as { url?: string } | undefined
+    if (!ground) {
+      if (src) clearTerrain(map)
+      return
+    }
+    registerCogProtocol()
+    const url = demSourceUrl(ground.url!, ground.rasterInfo?.min ?? 0)
+    if (src && src.url !== url) clearTerrain(map)
+    for (const id of [TERRAIN_SOURCE, SHADE_SOURCE])
+      if (!map.getSource(id)) map.addSource(id, { type: 'raster-dem', url, tileSize: 256 })
+    const { exaggeration } = ground.terrain
+    if (map.getTerrain()?.exaggeration !== exaggeration)
+      map.setTerrain({ source: TERRAIN_SOURCE, exaggeration })
+    syncPaintLayer(
+      map,
+      styledLayerId(ground.id, 'shade'),
+      SHADE_SOURCE,
+      undefined,
+      'hillshade',
+      ground.terrain.shade === false ? 'none' : 'visible',
+      { 'hillshade-exaggeration': 0.5 }
+    )
+  } catch (err) {
+    console.warn('Terrain notice for ' + ground?.id, err)
+  }
 }
 
 /** The data each source was given last, per map: two maps can draw the same layers. */
@@ -325,7 +400,7 @@ function syncPaintLayer(
   layerId: string,
   srcId: string,
   srcLayer: string | undefined,
-  type: 'fill' | 'line' | 'circle' | 'raster',
+  type: 'fill' | 'fill-extrusion' | 'line' | 'circle' | 'raster' | 'hillshade',
   visibility: 'visible' | 'none',
   paint: Paint,
   layout: Layout = {},

@@ -2,6 +2,7 @@ import { RefreshCw, Shapes, Tags, TrendingUp } from 'lucide-react'
 import type {
   ClassBreak,
   ClassMethod,
+  LayerExtrusion,
   LayerItem,
   LayerRenderer,
   LayerStyle,
@@ -31,6 +32,7 @@ import {
 } from './controls'
 import { getLocale, tx } from '../../i18n'
 import { isCogLayer } from '../../lib/cogUrl'
+import { FLOOR_HEIGHT, guessExtrusion } from '../../lib/scene3d'
 import { RasterStyleTab } from './RasterStyleTab'
 
 const TYPES: { type: RendererType; label: string; desc: string; icon: typeof Shapes }[] = [
@@ -498,6 +500,83 @@ function GraduatedEditor({
   )
 }
 
+/** Polygons as buildings: how high, and where that comes from. */
+function HeightSection({
+  layer,
+  onChange
+}: {
+  layer: LayerItem
+  onChange: (p: Partial<LayerItem>) => void
+}) {
+  const fields = layerFields(layer)
+  const x = layer.extrusion
+  const set = (p: Partial<LayerExtrusion>) =>
+    onChange({ extrusion: { ...(x ?? guessExtrusion(fields)), ...p } })
+  const metres = (v: string) => Math.min(2000, Math.max(0, Number(v) || 0))
+  return (
+    <Section title={tx('Tinggi (3D)', 'Height (3D)')}>
+      <Toggle
+        checked={!!x?.enabled}
+        onChange={(enabled) => set({ enabled })}
+        label={tx('Tampilkan sebagai bangunan 3D', 'Show as 3D buildings')}
+      />
+      {x?.enabled && (
+        <>
+          <Row label={tx('Tinggi dari kolom', 'Height from field')}>
+            <FieldSelect
+              fields={fields}
+              types={['number']}
+              value={x.field}
+              placeholder={tx('Sama untuk semua', 'The same for all')}
+              onChange={(field) => set({ field: field || undefined })}
+            />
+          </Row>
+          {x.field && (
+            <Row label={tx('Isi kolom', 'The field holds')} group>
+              <Seg<LayerExtrusion['unit']>
+                value={x.unit}
+                options={[
+                  { value: 'm', label: tx('Meter', 'Metres') },
+                  { value: 'floors', label: tx('Jumlah lantai', 'Floors') }
+                ]}
+                onChange={(unit) => set({ unit })}
+              />
+            </Row>
+          )}
+          {x.field && x.unit === 'floors' && (
+            <Row label={tx('Tinggi per lantai (m)', 'Height per floor (m)')}>
+              <input
+                className="lp-input"
+                type="number"
+                min={1}
+                step={0.1}
+                value={x.floorHeight}
+                onChange={(e) => set({ floorHeight: metres(e.target.value) || FLOOR_HEIGHT })}
+              />
+            </Row>
+          )}
+          <Row
+            label={
+              x.field
+                ? tx('Tinggi bila kosong (m)', 'Height when empty (m)')
+                : tx('Tinggi (m)', 'Height (m)')
+            }
+          >
+            <input
+              className="lp-input"
+              type="number"
+              min={0}
+              step={0.5}
+              value={x.fallback}
+              onChange={(e) => set({ fallback: metres(e.target.value) })}
+            />
+          </Row>
+        </>
+      )}
+    </Section>
+  )
+}
+
 export function StyleTab({
   layer,
   onChange
@@ -614,6 +693,9 @@ export function StyleTab({
           r.type === 'unique' || (r.type === 'graduated' && (r.vary ?? 'color') === 'color')
         }
       />
+      {layer.geometryType.includes('Polygon') && (
+        <HeightSection layer={layer} onChange={onChange} />
+      )}
     </>
   )
 }

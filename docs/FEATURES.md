@@ -11,13 +11,13 @@ What GeoHub can do, and what a comparable web GIS (ArcGIS Online) has that GeoHu
 | Accounts and security | 10 | 14 | 71% |
 | Catalogue | 7 | 9 | 78% |
 | Data | 9 | 14 | 64% |
-| Data sources and integration | 7 | 12 | 58% |
-| Map Studio | 9 | 13 | 69% |
+| Data sources and integration | 8 | 12 | 67% |
+| Map Studio | 10 | 14 | 71% |
 | App Builder | 8 | 13 | 62% |
 | GeoHub Field and forms | 9 | 17 | 53% |
 | Analysis and location services | 5 | 8 | 63% |
 | Operation | 5 | 8 | 63% |
-| **Total** | 69 | 108 | 64% |
+| **Total** | 71 | 109 | 65% |
 
 <!-- progress:end -->
 
@@ -110,7 +110,8 @@ Details: [Map Studio](modules/map-studio.md)
 - [ ] Time slider
 - [x] Printing to PDF or PNG with title, legend and scale
 - [x] Sharing a public map as embed code
-- [ ] 3D terrain and scenes
+- [x] 3D buildings from a height field, and terrain from a DEM
+- [ ] 3D scenes (models and point clouds on a globe)
 
 ## App Builder
 

@@ -8,6 +8,7 @@ import { BasemapOption, EditorGeomanTool, LayerItem } from '../../types/map'
 import { getGeoJsonBounds } from '../../services/gisUtils'
 import { fitPadding, NO_INSETS, type Insets } from '../../lib/mapInsets'
 import { queryableLayerIds } from '../../lib/mapSync'
+import { featuresAt } from '../../lib/pick3d'
 import { Snapper } from '../../lib/snapping'
 import { WIDE_QUERY } from '../../lib/breakpoints'
 import { tx } from '../../i18n'
@@ -468,19 +469,15 @@ export function useMap(basemap: BasemapOption) {
         }
 
         try {
-          const bbox: [maplibregl.PointLike, maplibregl.PointLike] = [
-            [e.point.x - 5, e.point.y - 5],
-            [e.point.x + 5, e.point.y + 5]
-          ]
           const base = ctx.popupLayerIds ?? Object.keys(ctx.layerNamesBySuffixId)
           const layerIds = queryableLayerIds(mapInstance, base)
 
           if (layerIds.length > 0) {
-            const features = mapInstance.queryRenderedFeatures(bbox, { layers: layerIds })
+            const features = featuresAt(mapInstance, e.point, layerIds, 5)
             const seen = new Set<string>()
             const hits: InspectedFeature['hits'] = []
             for (const f of features) {
-              const layerId = f.layer.id.replace(/-(fill|stroke|circle|line|label|hl)$/, '')
+              const layerId = f.layer.id.replace(/-(fill|stroke|extrude|circle|line|label|hl)$/, '')
               const fid = Number(f.properties?.__fid)
               if (!Number.isInteger(fid)) continue
               const key = layerId + ':' + fid

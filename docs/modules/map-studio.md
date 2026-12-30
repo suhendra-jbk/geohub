@@ -58,7 +58,20 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 - A tilted map is printed flat, because it has no scale; a turned one keeps its rotation. The automatic basemap is the light one.
 - Layers are drawn as they are in the editor, saved or not. Selections, measurements and pop-ups are left out.
 
+### Buildings and terrain in 3D
+
+`lib/scene3d.ts` and `lib/mapSync.ts`; the settings are saved in the map with the layer, as `extrusion` and `terrain`. Turning either on tilts a map that is seen from above.
+
+- **Buildings** (*Style → Height (3D)*, polygon layers): the height comes from a number field, in metres or in floors of a given height, or is the same for all. Empty, zero and negative values take *Height when empty*. The colors of the style stay; *Fill opacity* does not apply to walls, the opacity of the layer does.
+- **Terrain** (*Style → 3D terrain*, a single-band [raster](raster.md) that is not 8-bit): the values are read as metres. A map has one ground, the topmost visible layer that asks for it. The slopes are shaded, and the colors of the raster can be left out so that the basemap or an orthophoto covers the ground.
+- **Exaggeration** applies to the ground and to the buildings on it, so that a building does not drown in its slope.
+- **Heights count from the lowest point of the DEM**, because the ground outside the DEM is at 0. Pixels without data are at that lowest point too.
+- **Clicks**: MapLibre looks for raised features as if the ground were flat, and misses them on a terrain. `lib/pick3d.ts` tests the walls and roofs where they are drawn.
+- Apps, embedded maps and public maps show both. [Field](sync-field.md) and [printing](#printing) stay flat: a tap has to hit the ground, and a tilted sheet has no scale.
+
 ## Decisions
+
+- **3D stays in MapLibre**, with no second engine such as Cesium: the same layers, styles, pop-ups and access rules apply, and nothing more has to be downloaded. A globe with large photogrammetry models would need one.
 
 - **The browser draws the sheet, on a canvas.** Its preview and its file come from the same code, the paper size and scale are exact, and the server does nothing. Printing the page through the browser would keep text searchable, but its margins and scaling differ per browser. A renderer on the server would need a browser container.
 - **The PDF is written by hand** (`print/pdf.ts`): one page with one image, so no library is needed.
@@ -70,9 +83,11 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 - A printed sheet has one layout and one page. The text in the PDF is part of the image, so it cannot be searched or copied.
 - Tables (datasets without geometry) cannot be layers.
 - No map editing from App Builder.
+- A building has a flat roof and stands on the ground at its middle, so on a steep slope its uphill side is partly covered. File import drops the Z of a geometry, so heights come from a field.
+- Terrain shows relief, not elevations: the map does not tell the height of a point. The edge of a DEM can show as a step.
 - The API sends coordinates with 7 decimals (about 1 cm), so a snap is not more exact than that.
 
 ## Code
 
 - `apps/web/src/pages/MapStudioRoute.tsx`, `apps/web/src/app/`, `apps/web/src/components/layer-panel/`, `apps/web/src/components/edit-panel/`, `apps/web/src/components/MapControls.tsx`, `apps/web/src/components/MapTools.tsx`, `apps/web/src/components/DeployFieldDialog.tsx`, `apps/web/src/components/PrintDialog.tsx`, `apps/web/src/print/`
-- `apps/web/src/lib/snapping.ts`, `apps/web/src/lib/mapSync.ts`, `apps/web/src/lib/mapProject.ts`, `apps/web/src/lib/layerView.ts`, `apps/web/src/lib/mapInsets.ts`
+- `apps/web/src/lib/snapping.ts`, `apps/web/src/lib/mapSync.ts`, `apps/web/src/lib/scene3d.ts`, `apps/web/src/lib/pick3d.ts`, `apps/web/src/lib/mapProject.ts`, `apps/web/src/lib/layerView.ts`, `apps/web/src/lib/mapInsets.ts`
