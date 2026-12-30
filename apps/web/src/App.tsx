@@ -325,9 +325,18 @@ export default function MapStudioApp() {
   }, [currentAssetId, hasUnsavedChanges, handleSaveMap])
 
   // Live edits from the layer properties panel (filter, style, pop-up, labels, fields, expressions).
-  const handleUpdateLayer = useCallback((layerId: string, patch: Partial<LayerItem>) => {
-    setLayers((prev) => prev.map((l) => (l.id === layerId ? { ...l, ...patch } : l)))
-  }, [])
+  const handleUpdateLayer = useCallback(
+    (layerId: string, patch: Partial<LayerItem>) => {
+      setLayers((prev) => prev.map((l) => (l.id === layerId ? { ...l, ...patch } : l)))
+      // From straight above, height does not show.
+      const was = layersRef.current.find((l) => l.id === layerId)
+      const rises =
+        (patch.extrusion?.enabled && !was?.extrusion?.enabled) ||
+        (patch.terrain?.enabled && !was?.terrain?.enabled)
+      if (rises && !is3d) toggle3d()
+    },
+    [is3d, toggle3d]
+  )
 
   const openLayerSettings = useCallback((layerId: string, tab: LayerTab) => {
     setSelectedLayerId(layerId)

@@ -4,8 +4,9 @@
 
 import { RotateCcw } from 'lucide-react'
 import { colorScale } from '@geomatico/maplibre-cog-protocol'
-import type { LayerItem, RasterStyle } from '../../types/map'
+import type { LayerItem, LayerTerrain, RasterStyle } from '../../types/map'
 import { RASTER_RAMPS, rampDefaults, rasterStyleOf, supportsRamp } from '../../lib/rasterStyle'
+import { supportsTerrain } from '../../lib/scene3d'
 import { tx } from '../../i18n'
 import { PalettePicker, Range, Row, Section, Seg, Toggle } from './controls'
 
@@ -41,6 +42,8 @@ export function RasterStyleTab({
   const set = (p: Partial<RasterStyle>) => onChange({ rasterStyle: { ...layer.rasterStyle, ...p } })
   const num = (v: string, fallback: number) =>
     v.trim() === '' || Number.isNaN(Number(v)) ? fallback : Number(v)
+  const terrain: LayerTerrain = layer.terrain ?? { enabled: false, exaggeration: 1 }
+  const setTerrain = (p: Partial<LayerTerrain>) => onChange({ terrain: { ...terrain, ...p } })
   const pseudo = canRamp && s.render === 'pseudocolor'
 
   return (
@@ -208,6 +211,46 @@ export function RasterStyleTab({
           />
         </Row>
       </Section>
+
+      {supportsTerrain(layer) && (
+        <Section title={tx('Medan 3D', '3D terrain')}>
+          <Toggle
+            checked={terrain.enabled}
+            onChange={(enabled) => setTerrain({ enabled })}
+            label={tx('Pakai sebagai permukaan tanah', 'Use as the ground')}
+          />
+          {terrain.enabled && (
+            <>
+              <Row label={tx('Perbesar tinggi', 'Exaggerate height')}>
+                <Range
+                  value={terrain.exaggeration}
+                  min={1}
+                  max={10}
+                  step={0.5}
+                  unit="×"
+                  onChange={(exaggeration) => setTerrain({ exaggeration })}
+                />
+              </Row>
+              <Toggle
+                checked={!terrain.hideImage}
+                onChange={(show) => setTerrain({ hideImage: !show })}
+                label={tx('Tampilkan warna raster', 'Show the colors of the raster')}
+              />
+              <Toggle
+                checked={terrain.shade !== false}
+                onChange={(shade) => setTerrain({ shade })}
+                label={tx('Bayangan lereng', 'Shaded slopes')}
+              />
+            </>
+          )}
+          <p className="lp-hint block">
+            {tx(
+              'Nilai raster dibaca sebagai meter. Perbesaran juga berlaku untuk bangunan 3D. Peta memakai satu permukaan: layer teratas yang terlihat.',
+              'The values of the raster are read as metres. The exaggeration also applies to 3D buildings. A map has one ground: the topmost visible layer.'
+            )}
+          </p>
+        </Section>
+      )}
 
       <Section title={tx('Resampling', 'Resampling')}>
         <Seg<'linear' | 'nearest'>

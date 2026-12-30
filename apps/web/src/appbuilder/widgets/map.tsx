@@ -15,6 +15,7 @@ import {
   ZoomIn
 } from 'lucide-react'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { featuresAt } from '../../lib/pick3d'
 import { maplibregl, transformRequest } from '../../lib/maplibre'
 import { BASEMAPS, basemapFor } from '../../services/basemaps'
 import { useTheme } from '../../theme'
@@ -41,7 +42,8 @@ import {
   queryableLayerIds,
   removeLayerFromMap,
   resetLayerOrder,
-  syncLayersToMap
+  syncLayersToMap,
+  clearTerrain
 } from '../../lib/mapSync'
 import { baseColor } from '../../lib/layerView'
 import type { LayerItem } from '../../types/map'
@@ -127,6 +129,7 @@ function LinkedLayers({
     () => () => {
       try {
         ids.current.forEach((id) => removeLayerFromMap(map, id))
+        clearTerrain(map)
       } catch {
         /* map already removed */
       }
@@ -385,7 +388,7 @@ export function MapWidget({ w }: { w: WidgetConfig }) {
         setMeasure([...measureRef.current, ll])
         return
       }
-      const hit = map.queryRenderedFeatures(e.point, { layers: layerIds() })[0]
+      const hit = featuresAt(map, e.point, layerIds())[0]
       const next = !hit
         ? null
         : p.mapId

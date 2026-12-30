@@ -5,6 +5,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Map Studio: polygons shown as 3D buildings, with the height from a field in metres or floors (*Style → Height (3D)*).
+- Map Studio: 3D terrain from an uploaded DEM, with shaded slopes and an exaggeration (*Style → 3D terrain*). Apps, embedded maps and public maps show both.
 - WFS 2.0 output (read-only) at `/ogc/wfs`, for ArcGIS and older desktop GIS that cannot read OGC API Features. `/ogc/wfs/{dataset id}` is the same service with one dataset. Sharing and the row and column policies apply as everywhere else.
 - Desktop programs that only know a user name and a password can sign in to WFS with a read-only API key as the password.
 - The page of a dataset has a tab *Integrations* with the URLs for other programs, and how to use each of them.

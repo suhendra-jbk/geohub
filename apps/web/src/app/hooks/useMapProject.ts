@@ -67,6 +67,8 @@ const savedLayer = (l: LayerItem) => ({
   expressions: l.expressions,
   fieldEditable: l.fieldEditable,
   rasterStyle: l.rasterStyle,
+  extrusion: l.extrusion,
+  terrain: l.terrain,
   rasterInfo: l.rasterInfo
 })
 

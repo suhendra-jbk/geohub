@@ -1,6 +1,7 @@
 // Draws a map again for paper: off screen, at the size of its frame and the density of the print.
 import { maplibregl, transformRequest } from '../lib/maplibre'
 import { syncLayersToMap } from '../lib/mapSync'
+import { flatLayers } from '../lib/scene3d'
 import { basemapFor } from '../services/basemaps'
 import type { LayerItem } from '../types/map'
 import { tx } from '../i18n'
@@ -80,7 +81,7 @@ export async function renderMap(r: MapRequest): Promise<MapPicture> {
       if (r.signal.aborted) return onAbort()
       r.signal.addEventListener('abort', onAbort)
       m.once('style.load', () => {
-        syncLayersToMap(m, r.layers)
+        syncLayersToMap(m, flatLayers(r.layers))
         m.once('idle', () => resolve())
       })
     })
