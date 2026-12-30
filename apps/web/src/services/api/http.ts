@@ -5,6 +5,8 @@
 // token is an HttpOnly cookie scoped to /api/auth; on a 401 we refresh once
 // (single-flight) and retry.
 
+import { EMBEDDED } from '../../lib/embed'
+
 const BASE = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '')
 
 let accessToken: string | null = null
@@ -55,11 +57,12 @@ export function onRefresh(fn: RefreshListener): () => void {
 }
 
 /** The server refused to renew the session, as opposed to not being reached. */
-let sessionEnded = false
+let sessionEnded = EMBEDDED
 export const isSessionEnded = () => sessionEnded
 
 /** Exchange the refresh cookie for a new access token. */
 export function refreshSession(): Promise<boolean> {
+  if (EMBEDDED) return Promise.resolve(false)
   if (!refreshing) {
     const current = (async () => {
       try {

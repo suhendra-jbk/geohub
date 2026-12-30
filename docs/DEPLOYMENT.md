@@ -47,6 +47,7 @@ Staging and production use the same two compose files and differ only in their e
 |---|---|---|
 | `SITE_ADDRESS` / `S3_SITE_ADDRESS` | `geohub.test` / `s3.geohub.test` | your domain / `s3.` + your domain |
 | `PROXY_TLS` | `internal` (Caddy's own CA) | an email address: Let's Encrypt, automatic |
+| `GEOHUB_EMBED_ORIGINS` | empty: any site may [embed](modules/embed.md) public maps and apps | the sites that may, separated by spaces, or `'none'` |
 | Images | pulled, or built with `GEOHUB_PULL_POLICY=build` | pulled, pinned `APP_VERSION` |
 
 **Staging on one machine (`*.test`).** `.test` names do not resolve and no public CA issues for them. Add `127.0.0.1 geohub.test s3.geohub.test` to the hosts file, and trust the root certificate that Caddy created: `docker cp <project>-proxy:/data/caddy/pki/authorities/local/root.crt .`, then import it into the system store (Firefox keeps its own). Keep the `proxy-data` volume: it holds that CA, and deleting it makes a new one.

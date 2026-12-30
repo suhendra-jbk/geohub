@@ -81,7 +81,8 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/health/, /^\/ogc/],
+          // /embed/ comes from the server: the cached shell carries headers that forbid framing.
+          navigateFallbackDenylist: [/^\/api\//, /^\/health/, /^\/ogc/, /^\/embed\//],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {

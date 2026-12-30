@@ -1,9 +1,10 @@
 // Service worker registration (vite-plugin-pwa). Updates are applied on the
 // next navigation; the field app keeps working offline from the precache.
 import { registerSW } from 'virtual:pwa-register'
+import { EMBEDDED } from './lib/embed'
 
 export function registerServiceWorker() {
-  if (!('serviceWorker' in navigator) || import.meta.env.DEV) return
+  if (!('serviceWorker' in navigator) || import.meta.env.DEV || EMBEDDED) return
   const update = registerSW({
     immediate: true,
     onNeedRefresh() {

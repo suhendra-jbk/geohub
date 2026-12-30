@@ -18,6 +18,7 @@ import { LanguageProvider, tx } from './i18n'
 import { AuthProvider, RequireAuth, useAuth } from './auth'
 import { LoginPage } from './pages/auth/LoginPage'
 import { registerServiceWorker } from './pwa'
+import { EMBEDDED } from './lib/embed'
 import { ThemeProvider } from './theme'
 import { DialogHost } from './components/dialogs'
 import { Loading } from './components/ui/Loading'
@@ -73,6 +74,9 @@ const AppEditorPage = lazy(() =>
 )
 const AppViewerPage = lazy(() =>
   import('./pages/appbuilder/AppViewerPage').then((m) => ({ default: m.AppViewerPage }))
+)
+const EmbedPage = lazy(() =>
+  import('./pages/public/EmbedPage').then((m) => ({ default: m.EmbedPage }))
 )
 const PublicHomePage = lazy(() =>
   import('./pages/public/PublicHomePage').then((m) => ({ default: m.PublicHomePage }))
@@ -160,93 +164,104 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <AuthProvider>
               <BrandingProvider>
                 <Suspense fallback={<Loading size="page" />}>
-                  <Routes>
-                    <Route path="/login" element={<LoginPage />} />
+                  {EMBEDDED ? (
+                    // Nothing else opens inside another site, the sign-in page least of all.
+                    <Routes>
+                      <Route path="/embed/:type/:id" element={<EmbedPage />} />
+                      <Route path="*" element={<EmbedPage />} />
+                    </Routes>
+                  ) : (
+                    <Routes>
+                      <Route path="/login" element={<LoginPage />} />
 
-                    <Route path="/" element={<HomeRoute />} />
-                    <Route
-                      path="/p/:id"
-                      element={
-                        <Suspense fallback={<Loading size="page" />}>
-                          <PublicAssetPage />
-                        </Suspense>
-                      }
-                    />
-                    <Route path="/catalogue" element={portal(<CataloguePage />)} />
-                    <Route path="/catalogue/item/:id" element={portal(<AssetDetailsPage />)} />
-                    <Route
-                      path="/catalogue/asset/add-vector"
-                      element={portal(<AddVectorAssetPage />)}
-                    />
-                    <Route path="/catalogue/asset/add-ogc" element={portal(<AddOgcAssetPage />)} />
-                    <Route
-                      path="/catalogue/asset/add-datasource"
-                      element={portal(<AddDataSourcePage />)}
-                    />
-                    <Route
-                      path="/catalogue/asset/import-file"
-                      element={portal(<ImportFilePage />)}
-                    />
-                    <Route path="/catalogue/asset/analysis" element={portal(<AnalysisPage />)} />
-                    <Route
-                      path="/catalogue/asset/add-raster"
-                      element={portal(<AddRasterAssetPage />)}
-                    />
-                    <Route path="/catalogue/asset/add-table" element={portal(<AddTablePage />)} />
-                    <Route path="/catalogue/asset/add-form" element={portal(<AddFormPage />)} />
-                    <Route path="/catalogue/asset/add-file" element={portal(<AddFilePage />)} />
-                    <Route
-                      path="/catalogue/asset/add-tile"
-                      element={portal(<AddTileServicePage />)}
-                    />
-                    <Route path="/teams" element={portal(<TeamsPage />)} />
-                    <Route path="/organization" element={portal(<OrganizationPage />)} />
-                    <Route path="/apps/app-builder" element={portal(<AppBuilderPage />)} />
-                    <Route
-                      path="/apps/insight-board"
-                      element={<Navigate to="/apps/app-builder" replace />}
-                    />
-                    <Route path="/settings/security" element={portal(<SecurityPage />)} />
-                    <Route path="/admin" element={portal(<AdminPage />)} />
+                      <Route path="/" element={<HomeRoute />} />
+                      <Route
+                        path="/p/:id"
+                        element={
+                          <Suspense fallback={<Loading size="page" />}>
+                            <PublicAssetPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route path="/catalogue" element={portal(<CataloguePage />)} />
+                      <Route path="/catalogue/item/:id" element={portal(<AssetDetailsPage />)} />
+                      <Route
+                        path="/catalogue/asset/add-vector"
+                        element={portal(<AddVectorAssetPage />)}
+                      />
+                      <Route
+                        path="/catalogue/asset/add-ogc"
+                        element={portal(<AddOgcAssetPage />)}
+                      />
+                      <Route
+                        path="/catalogue/asset/add-datasource"
+                        element={portal(<AddDataSourcePage />)}
+                      />
+                      <Route
+                        path="/catalogue/asset/import-file"
+                        element={portal(<ImportFilePage />)}
+                      />
+                      <Route path="/catalogue/asset/analysis" element={portal(<AnalysisPage />)} />
+                      <Route
+                        path="/catalogue/asset/add-raster"
+                        element={portal(<AddRasterAssetPage />)}
+                      />
+                      <Route path="/catalogue/asset/add-table" element={portal(<AddTablePage />)} />
+                      <Route path="/catalogue/asset/add-form" element={portal(<AddFormPage />)} />
+                      <Route path="/catalogue/asset/add-file" element={portal(<AddFilePage />)} />
+                      <Route
+                        path="/catalogue/asset/add-tile"
+                        element={portal(<AddTileServicePage />)}
+                      />
+                      <Route path="/teams" element={portal(<TeamsPage />)} />
+                      <Route path="/organization" element={portal(<OrganizationPage />)} />
+                      <Route path="/apps/app-builder" element={portal(<AppBuilderPage />)} />
+                      <Route
+                        path="/apps/insight-board"
+                        element={<Navigate to="/apps/app-builder" replace />}
+                      />
+                      <Route path="/settings/security" element={portal(<SecurityPage />)} />
+                      <Route path="/admin" element={portal(<AdminPage />)} />
 
-                    {/* Full-screen apps */}
-                    <Route
-                      path="/apps/map-studio"
-                      element={
-                        <RequireAuth>
-                          <MapStudio />
-                        </RequireAuth>
-                      }
-                    />
-                    <Route
-                      path="/field/:id?"
-                      element={
-                        <RequireAuth>
-                          <FieldPage />
-                        </RequireAuth>
-                      }
-                    />
-                    <Route
-                      path="/apps/app-builder/:id/edit"
-                      element={
-                        <RequireAuth>
-                          <AppEditorPage />
-                        </RequireAuth>
-                      }
-                    />
-                    <Route
-                      path="/apps/form-builder/:id"
-                      element={
-                        <RequireAuth>
-                          <FormBuilderPage />
-                        </RequireAuth>
-                      }
-                    />
-                    {/* Published apps: public ones open without signing in */}
-                    <Route path="/apps/view/:id" element={<AppViewerPage />} />
+                      {/* Full-screen apps */}
+                      <Route
+                        path="/apps/map-studio"
+                        element={
+                          <RequireAuth>
+                            <MapStudio />
+                          </RequireAuth>
+                        }
+                      />
+                      <Route
+                        path="/field/:id?"
+                        element={
+                          <RequireAuth>
+                            <FieldPage />
+                          </RequireAuth>
+                        }
+                      />
+                      <Route
+                        path="/apps/app-builder/:id/edit"
+                        element={
+                          <RequireAuth>
+                            <AppEditorPage />
+                          </RequireAuth>
+                        }
+                      />
+                      <Route
+                        path="/apps/form-builder/:id"
+                        element={
+                          <RequireAuth>
+                            <FormBuilderPage />
+                          </RequireAuth>
+                        }
+                      />
+                      {/* Published apps: public ones open without signing in */}
+                      <Route path="/apps/view/:id" element={<AppViewerPage />} />
 
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                  </Routes>
+                      <Route path="*" element={<Navigate to="/" replace />} />
+                    </Routes>
+                  )}
                 </Suspense>
               </BrandingProvider>
             </AuthProvider>
