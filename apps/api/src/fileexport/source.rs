@@ -189,7 +189,7 @@ pub async fn profile(
 }
 
 /// The schema geometry of the PostGIS `GeometryType`s found: one family, or `Geometry`.
-fn geometry_of(kinds: &[String]) -> Option<String> {
+pub(crate) fn geometry_of(kinds: &[String]) -> Option<String> {
     let family = |k: &str| match k {
         "POINT" | "MULTIPOINT" => "point",
         "LINESTRING" | "MULTILINESTRING" => "line",
@@ -212,7 +212,7 @@ fn geometry_of(kinds: &[String]) -> Option<String> {
 }
 
 /// The schema geometry of a dataset's declared `geometry_type`, for a layer with no visible geometry.
-fn declared_geometry(t: &str) -> Option<String> {
+pub(crate) fn declared_geometry(t: &str) -> Option<String> {
     Some(
         match t {
             "Point" => "Point",

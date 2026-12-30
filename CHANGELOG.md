@@ -5,9 +5,13 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- WFS 2.0 output (read-only) at `/ogc/wfs`, for ArcGIS and older desktop GIS that cannot read OGC API Features. `/ogc/wfs/{dataset id}` is the same service with one dataset. Sharing and the row and column policies apply as everywhere else.
+- Desktop programs that only know a user name and a password can sign in to WFS with a read-only API key as the password.
+- The page of a dataset has a tab *Integrations* with the URLs for other programs, and how to use each of them.
 - Print map: drag the map in the preview, or use the arrow keys, to place it on the sheet.
 
 ### Changed
+- The OGC API Features URL of a dataset moved from *Overview* to *Integrations*.
 - Spatial analysis in Map Studio starts with the dataset of the selected layer, and lists the datasets on the map first.
 - Spatial analysis: a panel shows that the analysis runs and which dataset it makes, the lists of datasets name the geometry, and *Add a statistic* offers one that is not chosen yet.
 

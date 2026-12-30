@@ -18,7 +18,10 @@ use axum::{
     extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts},
     http::{header, request::Parts, HeaderMap},
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use base64::{
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+    Engine,
+};
 use chrono::Utc;
 use geohub_policy::{effective_privileges, Credential, Principal, Role, ViewerCtx};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
@@ -193,6 +196,20 @@ fn bearer(parts: &Parts) -> Option<String> {
     None
 }
 
+/// The password of a Basic `Authorization` header. Desktop WFS clients can only send a user name
+/// and a password, so they send an API key as the password. Those programs keep it in project files
+/// that get shared, so it has to be a read-only key (see [`resolve`]). Not for other routes: a
+/// browser repeats Basic credentials on its own, which would let other sites write as the user.
+fn basic_password(header: &str) -> Option<String> {
+    let (scheme, value) = header.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("basic") {
+        return None;
+    }
+    // What cannot be read is still a credential, and gets refused as one.
+    let decoded = STANDARD.decode(value.trim()).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+    Some(decoded.split_once(':').map(|(_, p)| p.trim().to_string()).unwrap_or_default())
+}
+
 #[derive(sqlx::FromRow)]
 struct PrincipalRow {
     id: Uuid,
@@ -209,7 +226,13 @@ const PRINCIPAL_SQL: &str = "SELECT u.id, u.username, u.org_id, u.role, u.privil
    FROM users u WHERE u.id = $1 AND u.is_active";
 
 async fn resolve(parts: &Parts, state: &AppState) -> Result<Option<Principal>> {
-    let Some(token) = bearer(parts) else { return Ok(None) };
+    let header = parts.headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok());
+    let basic = header.filter(|_| parts.uri.path().starts_with("/ogc/wfs")).and_then(basic_password);
+    if basic.as_ref().is_some_and(|b| !b.starts_with(API_KEY_PREFIX)) {
+        return Err(AppError::Unauthorized);
+    }
+    let is_basic = basic.is_some();
+    let Some(token) = basic.or_else(|| bearer(parts)) else { return Ok(None) };
 
     let (user_id, credential) = if let Some(_rest) = token.strip_prefix(API_KEY_PREFIX) {
         let row: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
@@ -221,6 +244,10 @@ async fn resolve(parts: &Parts, state: &AppState) -> Result<Option<Principal>> {
         .fetch_optional(&state.db)
         .await?;
         let (key_id, user_id, read_only) = row.ok_or(AppError::Unauthorized)?;
+        if is_basic && !read_only {
+            // Not a 401: the program would only ask for the password again, without saying why.
+            return Err(AppError::Forbidden("signing in with a password takes a read-only API key; this key can also write"));
+        }
         (user_id, Credential::ApiKey { id: key_id, read_only })
     } else {
         let claims = decode_access_token(&state.config.jwt_secret, &token).ok_or(AppError::Unauthorized)?;
@@ -334,6 +361,15 @@ mod tests {
         let (a, b) = (random_token(), random_token());
         assert_ne!(a, b);
         assert_eq!(a.len(), 43);
+    }
+
+    #[test]
+    fn basic_credentials() {
+        let h = |s: &str| format!("Basic {}", STANDARD.encode(s));
+        assert_eq!(basic_password(&h("budi:ghk_abc")).as_deref(), Some("ghk_abc"));
+        assert_eq!(basic_password(&h("no colon")).as_deref(), Some(""));
+        assert_eq!(basic_password("basic %%%").as_deref(), Some(""));
+        assert_eq!(basic_password("Bearer ghk_abc"), None);
     }
 
     #[test]

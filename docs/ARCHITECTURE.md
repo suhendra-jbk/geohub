@@ -38,7 +38,7 @@ This page is the overview. Each module has its own page under [modules/](README.
 | `routes::analyses`, `analysis::*` | Spatial analysis jobs in PostGIS that write a new dataset | [spatial analysis](modules/analysis.md) |
 | `routes::rasters` | Raster assets: `geohub-ingest raster` to a COG in EPSG:3857, and the range proxy the map reads | [hosted rasters](modules/raster.md) |
 | `routes::mfa`, `mfa`, `routes::oidc`, `oidc` | Authenticator-app codes and recovery codes; sign-in through an OpenID Connect provider | [single sign-on and two-step verification](modules/sso-mfa.md) |
-| `routes::ogc`, `routes::ogc_features` | OGC proxy; OGC API Features at `/ogc` | [OGC and QGIS](modules/ogc-qgis.md) |
+| `routes::ogc`, `routes::ogc_features`, `routes::wfs` | OGC proxy; OGC API Features at `/ogc`; WFS 2.0 at `/ogc/wfs` | [OGC and QGIS](modules/ogc-qgis.md) |
 | `routes::branding` | Organization branding | [branding](modules/branding.md) |
 | `routes::teams`, `routes::admin` | Teams, organization, users, audit, activity, notifications | [access control](modules/access-control.md) |
 
