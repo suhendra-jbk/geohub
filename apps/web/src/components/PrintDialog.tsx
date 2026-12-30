@@ -192,17 +192,25 @@ export function PrintDialog({
     const mm = layout.w / box.width
     return { x: (e.clientX - box.left) * mm, y: (e.clientY - box.top) * mm }
   }
+  const onMap = (at: { x: number; y: number }) => {
+    const m = layout.map
+    return at.x >= m.x && at.x <= m.x + m.w && at.y >= m.y && at.y <= m.y + m.h
+  }
   const grab = (e: PointerEvent<HTMLCanvasElement>) => {
     if (saving || !e.isPrimary || e.button !== 0) return
     const at = onPaper(e)
-    const m = layout.map
-    if (at.x < m.x || at.x > m.x + m.w || at.y < m.y || at.y > m.y + m.h) return
+    if (!onMap(at)) return
     e.currentTarget.setPointerCapture(e.pointerId)
     dragFrom.current = at
   }
   const pull = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (!dragFrom.current || !e.isPrimary) return
+    if (!e.isPrimary) return
     const at = onPaper(e)
+    if (!dragFrom.current) {
+      // Only the map on the sheet can be dragged.
+      e.currentTarget.style.cursor = saving || !onMap(at) ? 'default' : ''
+      return
+    }
     setDrag({ x: at.x - dragFrom.current.x, y: at.y - dragFrom.current.y })
   }
   const drop = () => {

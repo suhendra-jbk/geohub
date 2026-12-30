@@ -15,6 +15,7 @@ import {
   ZoomIn
 } from 'lucide-react'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { hoverCursor } from '../../lib/mapCursor'
 import { featuresAt } from '../../lib/pick3d'
 import { maplibregl, transformRequest } from '../../lib/maplibre'
 import { BASEMAPS, basemapFor } from '../../services/basemaps'
@@ -397,17 +398,11 @@ export function MapWidget({ w }: { w: WidgetConfig }) {
       if (next) fromMap.current = true
       ctx.select(next)
     }
-    const onMove = (e: maplibregl.MapMouseEvent) => {
-      setPointer([e.lngLat.lng, e.lngLat.lat])
-      const ids = layerIds()
-      const over =
-        !measureRef.current &&
-        !pickRef.current &&
-        ids.length > 0 &&
-        map.queryRenderedFeatures(e.point, { layers: ids }).length > 0
-      map.getCanvas().style.cursor =
-        pickRef.current || measureRef.current ? 'crosshair' : over ? 'pointer' : ''
-    }
+    const onMove = (e: maplibregl.MapMouseEvent) => setPointer([e.lngLat.lng, e.lngLat.lat])
+    const endCursor = hoverCursor(map, (point) => {
+      if (pickRef.current || measureRef.current) return 'crosshair'
+      return featuresAt(map, point, layerIds()).length ? 'pointer' : ''
+    })
     const onEnd = () => {
       if (!primary) return
       const b = map.getBounds()
@@ -418,6 +413,7 @@ export function MapWidget({ w }: { w: WidgetConfig }) {
     map.on('moveend', onEnd)
     map.once('load', onEnd)
     return () => {
+      endCursor()
       map.off('click', onClick)
       map.off('mousemove', onMove)
       map.off('moveend', onEnd)

@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, RefreshCw, Search } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { maplibregl, transformRequest } from '../../lib/maplibre'
+import { hoverCursor } from '../../lib/mapCursor'
 import { queryableLayerIds, resetLayerOrder, styleReady, syncLayersToMap } from '../../lib/mapSync'
 import { flatLayers } from '../../lib/scene3d'
 import { emptyGeometry, ownTargets, type Handle } from '../../lib/geometryEdit'
@@ -180,6 +181,7 @@ export function FieldMap({
     })
     map.on('error', () => {}) // missing tiles are normal offline
     map.on('click', (e) => onTap.current(e))
+    hoverCursor(map, (point) => (canOpen.current(point) ? 'pointer' : ''))
     return () => {
       mapRef.current = null
       snapper.current = null
@@ -284,7 +286,30 @@ export function FieldMap({
 
   // ---- tapping a feature
   const onTap = useRef<(e: maplibregl.MapMouseEvent) => void>(() => {})
+  const canOpen = useRef<(point: { x: number; y: number }) => boolean>(() => false)
   useEffect(() => {
+    const featuresNear = (point: { x: number; y: number }) => {
+      const map = mapRef.current
+      const open = layers.filter((l) => l.visible && (layerPopup(l).enabled || canEdit(l)))
+      const ids = map
+        ? queryableLayerIds(
+            map,
+            open.map((l) => l.id)
+          )
+        : []
+      if (!map || !ids.length) return null
+      return map
+        .queryRenderedFeatures(
+          [
+            [point.x - 10, point.y - 10],
+            [point.x + 10, point.y + 10]
+          ],
+          { layers: ids }
+        )
+        .filter((f) => Number.isInteger(Number(f.properties?.__fid)))
+    }
+    canOpen.current = (point) =>
+      sheet?.kind !== 'basemap' && sheet?.kind !== 'form' && !!featuresNear(point)?.length
     onTap.current = (e) => {
       const map = mapRef.current
       if (!map || sheet?.kind === 'basemap') return
@@ -296,23 +321,12 @@ export function FieldMap({
         }
         return
       }
-      const ids = queryableLayerIds(
-        map,
-        layers.filter((l) => l.visible && (layerPopup(l).enabled || canEdit(l))).map((l) => l.id)
-      )
-      if (!ids.length) return
-      const found = map.queryRenderedFeatures(
-        [
-          [e.point.x - 10, e.point.y - 10],
-          [e.point.x + 10, e.point.y + 10]
-        ],
-        { layers: ids }
-      )
+      const found = featuresNear(e.point)
+      if (!found) return
       const hits = new Map<string, Hit>()
       for (const f of found) {
         const layerId = f.layer.id.replace(/-(fill|stroke|circle|line|label|hl)$/, '')
-        const fid = Number(f.properties?.__fid)
-        if (!Number.isInteger(fid)) continue
+        const fid = Number(f.properties.__fid)
         hits.set(`${layerId}:${fid}`, {
           layerId,
           fid,
