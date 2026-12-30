@@ -195,4 +195,4 @@ Follow-ups to [single sign-on and two-step verification](modules/sso-mfa.md): fo
 
 Feature candidates, in priority order:
 1. **Signed webhooks**. They would let other systems react to new Field submissions.
-2. Later: **3D Tiles, BIM (IFC) and LiDAR (COPC)**, for facility and building management.
+2. Later: **BIM (IFC) and LiDAR (COPC)**, for facility and building management.

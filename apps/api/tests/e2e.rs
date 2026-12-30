@@ -3261,6 +3261,7 @@ async fn file_export_access() {
     export_anonymous_401(&c).await;
     download_refused_after_policy_change(&c).await;
     raster_cog_flow(&c).await;
+    model_flow(&c).await;
     field_deployments(&c).await;
     form_publishing(&c).await;
     form_and_its_dataset(&c).await;
@@ -3371,6 +3372,123 @@ async fn raster_cog_flow(c: &HistoryCtx) {
     for a in [&id, &bad] {
         admin.call(reqwest::Method::DELETE, &format!("/api/assets/{a}"), None).await;
     }
+}
+
+/// Uploads `body` as the file of the asset and starts `/model`; the outcome in `config.model`.
+async fn upload_model(api: &Api, id: &str, body: Vec<u8>) -> Value {
+    let (s, slot) = api
+        .post(&format!("/api/assets/{id}/upload"), json!({ "filename": "m.zip", "content_type": "application/zip", "size": body.len() }))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{slot}");
+    let res =
+        Client::new().put(slot["upload_url"].as_str().unwrap()).header("content-type", "application/zip").body(body).send().await.unwrap();
+    assert!(res.status().is_success(), "presigned PUT: {}", res.status());
+    let done = json!({ "key": slot["key"], "content_type": "application/zip", "filename": "m.zip" });
+    let (s, r) = api.post(&format!("/api/assets/{id}/upload/complete"), done).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let (s, _) = api.get(&format!("/api/assets/{id}/model/tileset.json")).await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "an upload that is not read yet is not served");
+    let (s, r) = api.post(&format!("/api/assets/{id}/model"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{r}");
+    for _ in 0..300 {
+        let (_, a) = api.get(&format!("/api/assets/{id}")).await;
+        if a["config"]["model"]["status"] != "processing" {
+            return a["config"]["model"].clone();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    panic!("the model is still processing");
+}
+
+/// A 3D Tiles archive is served file by file, under the asset's access.
+async fn model_flow(c: &HistoryCtx) {
+    use std::io::Write;
+    use zip::{write::SimpleFileOptions, CompressionMethod};
+
+    let admin = &c.admin;
+    let tileset = r#"{"asset":{"version":"1.1"},"geometricError":10,"root":{"geometricError":0,"refine":"ADD",
+        "boundingVolume":{"region":[1.8703,-0.1102,1.8704,-0.1101,20,60]},"content":{"uri":"data/a b.glb"}}}"#;
+    let zipped = |files: &[(&str, &[u8], CompressionMethod)]| {
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, body, method) in files {
+            w.start_file(*name, SimpleFileOptions::default().compression_method(*method)).unwrap();
+            w.write_all(body).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    };
+    let (s, a) = admin.post("/api/assets", json!({ "title": format!("Model {}", c.run), "type": "model", "access": "private" })).await;
+    assert_eq!(s, StatusCode::OK, "{a}");
+    let id = uid(&a);
+    let (s, _) = admin.post(&format!("/api/assets/{id}/model"), json!({})).await;
+    if s == StatusCode::SERVICE_UNAVAILABLE {
+        eprintln!("storage not configured; skipping");
+        return;
+    }
+    assert_eq!(s, StatusCode::BAD_REQUEST, "nothing uploaded yet");
+
+    let glb = b"glTF not really a model";
+    let model = upload_model(
+        admin,
+        &id,
+        zipped(&[
+            ("kawasan/tileset.json", tileset.as_bytes(), CompressionMethod::Deflated),
+            ("kawasan/data/a b.glb", glb, CompressionMethod::Stored),
+            ("kawasan/halaman.html", b"<script>alert(1)</script>", CompressionMethod::Stored),
+        ]),
+    )
+    .await;
+    assert_eq!(model["status"], "ready", "{model}");
+    assert_eq!(model["files"], 3);
+    assert_eq!(model["heights"], json!([20.0, 60.0]));
+    let (_, a) = admin.get(&format!("/api/assets/{id}")).await;
+    assert!(a["config"]["model"]["bounds"][0].as_f64().is_some_and(|w| (w - 107.16).abs() < 0.01), "{a}");
+
+    // A file the archive holds as it is.
+    let url = format!("/api/assets/{id}/model/data/a%20b.glb");
+    let res = admin.req(reqwest::Method::GET, &url).send().await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "model/gltf-binary");
+    let etag = res.headers()["etag"].clone();
+    assert_eq!(res.bytes().await.unwrap().as_ref(), glb);
+    let res = admin.req(reqwest::Method::GET, &url).header("if-none-match", etag).send().await.unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_MODIFIED);
+
+    // One the archive compressed is passed on as gzip: header, the deflate data, checksum and size.
+    let res = admin.req(reqwest::Method::GET, &format!("/api/assets/{id}/model/tileset.json")).send().await.unwrap();
+    assert_eq!(res.headers()["content-encoding"], "gzip");
+    let gz = res.bytes().await.unwrap();
+    assert!(gz.starts_with(&[0x1f, 0x8b, 8]));
+    assert!(gz.ends_with(&(tileset.len() as u32).to_le_bytes()));
+
+    // Never a page a browser would run.
+    let res = admin.req(reqwest::Method::GET, &format!("/api/assets/{id}/model/halaman.html")).send().await.unwrap();
+    assert_eq!(res.headers()["content-type"], "application/octet-stream");
+    assert_eq!(res.headers()["x-content-type-options"], "nosniff");
+    let (s, _) = admin.get(&format!("/api/assets/{id}/model/data/none.glb")).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // Access follows the asset.
+    let anon = Api::new(&admin.base);
+    for api in [&c.viewer, &anon] {
+        let (s, _) = api.get(&url).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        let (s, _) = api.post(&format!("/api/assets/{id}/model"), json!({})).await;
+        assert!(s.is_client_error(), "{s}");
+    }
+    let (s, r) = admin.call(reqwest::Method::PATCH, &format!("/api/assets/{id}"), Some(json!({ "access": "org" }))).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let res = c.viewer.req(reqwest::Method::GET, &url).send().await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    // Replacing the archive drops what was known about the old one; a bad one ends in `error`.
+    let model = upload_model(admin, &id, zipped(&[("a.glb", glb, CompressionMethod::Stored)])).await;
+    assert_eq!(model["status"], "error", "{model}");
+    assert!(model["message"].as_str().unwrap().contains("tileset.json"), "{model}");
+    let (s, _) = admin.get(&url).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let model = upload_model(admin, &id, b"not a zip at all".to_vec()).await;
+    assert_eq!(model["status"], "error", "{model}");
+    admin.call(reqwest::Method::DELETE, &format!("/api/assets/{id}"), None).await;
 }
 
 // ---------------------------------------------------------------- two-step verification

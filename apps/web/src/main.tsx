@@ -42,6 +42,9 @@ const ImportFilePage = lazy(() =>
 const AddRasterAssetPage = lazy(() =>
   import('./pages/catalogue/AddRasterAssetPage').then((m) => ({ default: m.AddRasterAssetPage }))
 )
+const AddModelAssetPage = lazy(() =>
+  import('./pages/catalogue/AddModelAssetPage').then((m) => ({ default: m.AddModelAssetPage }))
+)
 const AddTablePage = lazy(() =>
   import('./pages/catalogue/AddTablePage').then((m) => ({ default: m.AddTablePage }))
 )
@@ -205,6 +208,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                       <Route
                         path="/catalogue/asset/add-raster"
                         element={portal(<AddRasterAssetPage />)}
+                      />
+                      <Route
+                        path="/catalogue/asset/add-model"
+                        element={portal(<AddModelAssetPage />)}
                       />
                       <Route path="/catalogue/asset/add-table" element={portal(<AddTablePage />)} />
                       <Route path="/catalogue/asset/add-form" element={portal(<AddFormPage />)} />

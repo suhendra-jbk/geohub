@@ -34,6 +34,7 @@ Each module page has the same sections: purpose, how it works, decisions, limits
 | File import | 0.8.0 | [file-import.md](modules/file-import.md) |
 | File export | 0.8.0 | [file-export.md](modules/file-export.md) |
 | Hosted rasters | 0.9.0 | [raster.md](modules/raster.md) |
+| 3D models | 0.22.0 | [models.md](modules/models.md) |
 | Public home | 0.10.0 | [public-home.md](modules/public-home.md) |
 | Embedding maps and apps in other sites | 0.21.0 | [embed.md](modules/embed.md) |
 | Spatial analysis | 0.20.0 | [analysis.md](modules/analysis.md) |

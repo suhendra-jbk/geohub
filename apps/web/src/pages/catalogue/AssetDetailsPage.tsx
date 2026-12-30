@@ -103,6 +103,7 @@ import { FeatureHistoryPanel } from '../../components/asset/FeatureHistoryPanel'
 import { ConflictsPanel } from '../../components/asset/ConflictsPanel'
 import { RelationsPanel } from '../../components/asset/RelationsPanel'
 import { RelatedRecordsPanel } from '../../components/asset/RelatedRecordsPanel'
+import { ModelPanel } from '../../components/asset/ModelPanel'
 import { RasterPanel } from '../../components/asset/RasterPanel'
 import { DataSourceView } from '../../components/datasource/ResourceBrowser'
 import { ImportPanel } from '../../components/datasource/ImportPanel'
@@ -465,9 +466,11 @@ function layersOf(a: PortalAsset): LayerRow[] {
         kind:
           l.itemType === 'raster'
             ? 'Raster'
-            : l.serviceType
-              ? String(l.serviceType)
-              : geomLabel(l.geometryType),
+            : l.itemType === 'model'
+              ? tx('Model 3D', '3D model')
+              : l.serviceType
+                ? String(l.serviceType)
+                : geomLabel(l.geometryType),
         detail: l.assetId
           ? tx('Dataset terhubung', 'Linked dataset')
           : l.url
@@ -598,6 +601,10 @@ function Overview({
 
         {asset.type === 'raster' && (
           <RasterPanel asset={asset} canEdit={canEdit} onChanged={onChanged} />
+        )}
+
+        {asset.type === 'model' && (
+          <ModelPanel asset={asset} canEdit={canEdit} onChanged={onChanged} />
         )}
 
         {(layers.length > 0 ||

@@ -53,35 +53,38 @@ function symbolOf(layer: LayerItem, color: string, size?: number): Mark {
 }
 
 export function legendLines(layers: LayerItem[]): Line[] {
-  return layers
-    .filter((l) => l.visible)
-    .flatMap((l): Line[] => {
-      if (l.itemType === 'raster')
-        return [{ kind: 'single', text: l.name, symbol: { shape: 'raster', color: '' } }]
-      const lg = legendOf(l)
-      if (!lg.title && !lg.gradient && lg.entries.length === 1) {
-        const [e] = lg.entries
-        return [{ kind: 'single', text: l.name, symbol: symbolOf(l, e.color, e.size) }]
-      }
-      return [
-        { kind: 'layer', text: l.name },
-        ...(lg.title ? [{ kind: 'field' as const, text: lg.title }] : []),
-        ...(lg.gradient
-          ? [
-              {
-                kind: 'ramp' as const,
-                text: `${lg.gradient.min} – ${lg.gradient.max}`,
-                ramp: [lg.gradient.from, lg.gradient.to] as [string, string]
-              }
-            ]
-          : []),
-        ...lg.entries.map((e) => ({
-          kind: 'entry' as const,
-          text: e.label,
-          symbol: symbolOf(l, e.color, e.size)
-        }))
-      ]
-    })
+  return (
+    layers
+      // Paper is flat: 3D models are not printed.
+      .filter((l) => l.visible && l.itemType !== 'model')
+      .flatMap((l): Line[] => {
+        if (l.itemType === 'raster')
+          return [{ kind: 'single', text: l.name, symbol: { shape: 'raster', color: '' } }]
+        const lg = legendOf(l)
+        if (!lg.title && !lg.gradient && lg.entries.length === 1) {
+          const [e] = lg.entries
+          return [{ kind: 'single', text: l.name, symbol: symbolOf(l, e.color, e.size) }]
+        }
+        return [
+          { kind: 'layer', text: l.name },
+          ...(lg.title ? [{ kind: 'field' as const, text: lg.title }] : []),
+          ...(lg.gradient
+            ? [
+                {
+                  kind: 'ramp' as const,
+                  text: `${lg.gradient.min} – ${lg.gradient.max}`,
+                  ramp: [lg.gradient.from, lg.gradient.to] as [string, string]
+                }
+              ]
+            : []),
+          ...lg.entries.map((e) => ({
+            kind: 'entry' as const,
+            text: e.label,
+            symbol: symbolOf(l, e.color, e.size)
+          }))
+        ]
+      })
+  )
 }
 
 export interface SheetContent {

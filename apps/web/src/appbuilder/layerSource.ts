@@ -6,6 +6,7 @@ import type { PortalAsset } from '../types/portal'
 import type { LayerItem, MapProjectConfig } from '../types/map'
 import { normalizeLayers } from '../lib/mapProject'
 import { layerFeatures } from '../lib/layerView'
+import { withoutFeatures } from '../lib/modelLayer'
 import { tx } from '../i18n'
 import type { Feature } from './data'
 
@@ -30,7 +31,7 @@ export function parseLayerSource(id: string): { mapId: string; layerId: string }
 
 /** A layer whose features live in a GeoHub dataset (Map Studio saves these without `data`). OGC service layers also carry an `assetId`, but of the service. */
 export function isHostedDataset(l: LayerItem): boolean {
-  return !!l.assetId && !l.data && !l.ogc && l.itemType !== 'raster'
+  return !!l.assetId && !l.data && !l.ogc && !withoutFeatures(l)
 }
 
 // In-flight loads only: widgets mounting together share one fetch, and every

@@ -45,6 +45,7 @@ const idDict = {
   'typeLabel.app': 'Aplikasi',
   'typeLabel.datasource': 'Database',
   'typeLabel.raster': 'Raster',
+  'typeLabel.model': 'Model 3D',
   'typeLabel.form': 'Formulir',
   'typeLabel.field': 'Koleksi Field',
   'access.private': 'Privat',

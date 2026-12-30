@@ -16,6 +16,7 @@ pub mod history;
 pub mod imports;
 pub mod live;
 pub mod mfa;
+pub mod models;
 pub mod ogc;
 pub mod ogc_features;
 pub mod oidc;
@@ -111,6 +112,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/assets/{id}/download", get(files::download))
         .route("/api/assets/{id}/raster", post(rasters::process))
         .route("/api/assets/{id}/raster/cog", get(rasters::cog))
+        .route("/api/assets/{id}/model", post(models::process))
+        .route("/api/assets/{id}/model/{*path}", get(models::file))
         .route("/api/assets/{id}/features/{fid}/attachments", get(files::list_attachments).post(files::create_attachment))
         .route("/api/attachments/{aid}", get(files::get_attachment).delete(files::delete_attachment))
         .route("/api/attachments/{aid}/complete", post(files::complete_attachment))

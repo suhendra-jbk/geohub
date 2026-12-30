@@ -33,6 +33,7 @@ import {
 import { getLocale, tx } from '../../i18n'
 import { isCogLayer } from '../../lib/cogUrl'
 import { FLOOR_HEIGHT, guessExtrusion } from '../../lib/scene3d'
+import { ModelStyleTab } from './ModelStyleTab'
 import { RasterStyleTab } from './RasterStyleTab'
 
 const TYPES: { type: RendererType; label: string; desc: string; icon: typeof Shapes }[] = [
@@ -590,6 +591,7 @@ export function StyleTab({
     onChange({ renderer: recalc ? autoRenderer(layer, next) : next })
   const onStyle = (s: Partial<LayerStyle>) => onChange({ style: { ...layer.style, ...s } })
 
+  if (layer.itemType === 'model') return <ModelStyleTab layer={layer} onChange={onChange} />
   if (isCogLayer(layer)) return <RasterStyleTab layer={layer} onChange={onChange} />
   if (layer.itemType === 'raster') {
     return (

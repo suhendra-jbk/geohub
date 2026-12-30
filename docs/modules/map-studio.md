@@ -73,7 +73,7 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 
 ## Decisions
 
-- **3D stays in MapLibre**, with no second engine such as Cesium: the same layers, styles, pop-ups and access rules apply, and nothing more has to be downloaded. A globe with large photogrammetry models would need one.
+- **3D stays in MapLibre**, with no second engine such as Cesium: the same layers, styles, pop-ups and access rules apply. [3D models](models.md) are drawn into the same map with three.js.
 
 - **The browser draws the sheet, on a canvas.** Its preview and its file come from the same code, the paper size and scale are exact, and the server does nothing. Printing the page through the browser would keep text searchable, but its margins and scaling differ per browser. A renderer on the server would need a browser container.
 - **The PDF is written by hand** (`print/pdf.ts`): one page with one image, so no library is needed.

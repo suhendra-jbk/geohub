@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react'
+import { withoutFeatures } from '../../lib/modelLayer'
 import { movedTo } from '../../lib/useDragSort'
 import { LayerItem, LayerStyle, GeoDataset, DatasetFieldSchema } from '../../types/map'
 
@@ -107,7 +108,7 @@ export function useLayers(options: {
       const layer = layersRef.current.find((l) => l.id === layerId)
       if (!layer) return
       if (layer.bounds) return fitBounds(boundsBox(layer.bounds), 80, 18)
-      if (layer.itemType === 'raster') return
+      if (withoutFeatures(layer)) return
       fitBounds(layer.data, 80, 14)
     },
     [fitBounds]
@@ -138,7 +139,7 @@ export function useLayers(options: {
         sourceType: dataset.sourceType ?? 'geojson',
         geometryType: dataset.geometryType,
         visible: true,
-        opacity: 0.9,
+        opacity: dataset.itemType === 'model' ? 1 : 0.9,
         style: { ...dataset.defaultStyle },
         data,
         tileUrl: dataset.tileUrl,
@@ -154,6 +155,7 @@ export function useLayers(options: {
         url: dataset.url,
         bounds: dataset.bounds,
         rasterInfo: dataset.rasterInfo,
+        model: dataset.model,
         isUserDataset: dataset.category === 'dataset saya' || !!dataset.assetId
       }
       setLayers((prev) => [newLayer, ...prev])

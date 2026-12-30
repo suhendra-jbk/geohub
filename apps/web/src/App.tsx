@@ -30,7 +30,7 @@ import { buildMeasurementGeoJson } from './lib/geometry'
 import { computeScaleBar, scaleDenominator } from './lib/scaleBar'
 import { mapInsets, NO_INSETS, PANEL } from './lib/mapInsets'
 import { snappingSetting } from './lib/snappingSetting'
-import { LayerItem } from './types/map'
+import { GeoDataset, LayerItem } from './types/map'
 
 import { useMap } from './app/hooks/useMap'
 import { useLayers } from './app/hooks/useLayers'
@@ -213,13 +213,23 @@ export default function MapStudioApp() {
     onPersistNotice
   })
 
+  const addDataset = useCallback(
+    async (dataset: GeoDataset) => {
+      const added = !layersRef.current.some((l) => l.id === dataset.id)
+      await handleAddDataset(dataset)
+      // From straight above, height does not show. Tilting would cut the zoom to the model short.
+      if (added && dataset.itemType === 'model' && !is3d) mapRef.current?.once('moveend', toggle3d)
+    },
+    [handleAddDataset, is3d, toggle3d, mapRef]
+  )
+
   const addDatasetById = useCallback(
     async (id: string) => {
       const asset = await fetchAsset(id)
       const dataset = isTable(asset) ? null : assetToDataset(asset)
-      if (dataset) await handleAddDataset(dataset)
+      if (dataset) await addDataset(dataset)
     },
-    [handleAddDataset]
+    [addDataset]
   )
 
   // `?add=<dataset id>` (back from "Impor dari berkas"): add that dataset as a layer, once.
@@ -671,7 +681,7 @@ export default function MapStudioApp() {
             onOpenSettings={openLayerSettings}
             onOpenTable={openTable}
             tableLayerId={tableLayerId}
-            onAddDataset={handleAddDataset}
+            onAddDataset={addDataset}
             editingTargetLayerId={editOpen ? editFocus : null}
             onToggleEditingTarget={toggleEditingLayer}
             open={layersOpen}

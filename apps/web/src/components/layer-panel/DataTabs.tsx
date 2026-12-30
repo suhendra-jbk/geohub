@@ -587,6 +587,7 @@ function sourceKind(layer: LayerItem): string {
     return tx('Layanan tile', 'Tile service')
   if (service === 'WMS' || service === 'WFS') return tx('Layanan eksternal', 'External service')
   if (layer.itemType === 'raster') return 'Raster'
+  if (layer.itemType === 'model') return tx('Model 3D', '3D model')
   if (layer.isLive) return tx('Feed langsung', 'Live feed')
   if (layer.id.startsWith('user-draw-')) return tx('Digambar di peta', 'Drawn on the map')
   return 'Dataset'

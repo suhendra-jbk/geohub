@@ -80,6 +80,7 @@ const TYPES = [
   'form',
   'datasource',
   'raster',
+  'model',
   'field'
 ] as const
 
@@ -547,7 +548,7 @@ export function CataloguePage() {
                       />{' '}
                       {tx('Impor dari file', 'Import from file')}
                     </button>
-                    <div className="menu-label">Raster</div>
+                    <div className="menu-label">{tx('Raster dan 3D', 'Raster and 3D')}</div>
                     <button
                       onClick={() => go('/catalogue/asset/add-raster')}
                       title={tx(
@@ -557,6 +558,16 @@ export function CataloguePage() {
                     >
                       <AssetTypeIcon type="raster" size={16} />{' '}
                       {tx('Raster (GeoTIFF)', 'Raster (GeoTIFF)')}
+                    </button>
+                    <button
+                      onClick={() => go('/catalogue/asset/add-model')}
+                      title={tx(
+                        'Model kawasan atau gedung dari foto drone atau perangkat lunak 3D',
+                        'A model of an area or a building, from drone photos or 3D software'
+                      )}
+                    >
+                      <AssetTypeIcon type="model" size={16} />{' '}
+                      {tx('Model 3D (3D Tiles)', '3D model (3D Tiles)')}
                     </button>
                     {can(user, 'content:publish') && (
                       <>

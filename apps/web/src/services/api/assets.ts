@@ -316,6 +316,23 @@ export interface RasterInfo {
   max?: number | null
 }
 
+// ---- 3D models (apps/api/src/routes/models.rs)
+
+export interface ModelInfo {
+  status: 'processing' | 'ready' | 'error'
+  message?: string
+  /** Of the 3D Tiles format. */
+  version?: string
+  files?: number
+  bounds?: [number, number, number, number]
+  /** Lowest and highest metres above the WGS84 ellipsoid, not above sea level. */
+  heights?: [number, number]
+}
+
+/** Reads the asset's uploaded 3D Tiles archive in the background; poll the asset for the outcome. */
+export const processModel = (id: string) =>
+  send<{ status: string }>('POST', `/api/assets/${id}/model`)
+
 /** Converts the asset's uploaded GeoTIFF to a COG in the background; poll the asset for the outcome. */
 export const processRaster = (id: string, sSrs?: string) =>
   send<{ status: string }>('POST', `/api/assets/${id}/raster`, { s_srs: sSrs?.trim() || undefined })

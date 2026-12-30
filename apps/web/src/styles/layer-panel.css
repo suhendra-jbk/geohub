@@ -1358,6 +1358,9 @@
   border-radius: var(--radius-sm);
   border: 1.5px solid transparent;
 }
+.lg-model {
+  color: var(--type-model);
+}
 .lg-raster {
   background: linear-gradient(135deg, #a3e635, #22d3ee 50%, #6366f1);
 }

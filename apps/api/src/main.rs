@@ -18,6 +18,7 @@ mod routes;
 mod secrets;
 mod state;
 mod storage;
+mod tiles3d;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 

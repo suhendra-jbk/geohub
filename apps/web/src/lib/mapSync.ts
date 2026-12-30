@@ -3,6 +3,7 @@ import { LayerItem } from '../types/map'
 import { buildRenderData, colorExpression, layerLabels, sizeExpression } from './layerView'
 import { cogSourceUrl, demSourceUrl, isCogLayer, registerCogProtocol } from './cog'
 import { cogRenderUrl, rasterPaint } from './rasterStyle'
+import { isModelLayer, removeModel, syncModels } from './modelLayer'
 import { DEFAULT_SUN, extrusionOf, heightExpression, terrainLayer } from './scene3d'
 
 /** Sub-layers per map layer, bottom to top. */
@@ -13,6 +14,7 @@ const GEOMETRY_SUFFIXES = [
   'stroke',
   'line',
   'extrude',
+  'model',
   'circle',
   'hl',
   'label'
@@ -54,6 +56,7 @@ export function syncLayersToMap(
 ): void {
   const ground = terrainLayer(layers)
   layers.forEach((layer) => {
+    if (layer.itemType === 'model') return
     try {
       const terrainOnly = layer === ground && !!ground.terrain.hideImage
       const srcId = sourceId(layer.id)
@@ -299,6 +302,11 @@ export function syncLayersToMap(
   }
 
   syncTerrain(map, ground)
+  try {
+    syncModels(map, layers.filter(isModelLayer), () => orderLayers(map, layers))
+  } catch (err) {
+    console.warn('3D model notice', err)
+  }
   orderLayers(map, layers)
 }
 
@@ -395,6 +403,7 @@ function orderLayers(map: maplibregl.Map, layers: LayerItem[]): void {
 
 export function removeLayerFromMap(map: maplibregl.Map | null, layerId: string): void {
   if (!map) return
+  removeModel(map, layerId)
   GEOMETRY_SUFFIXES.forEach((suffix) => {
     const id = styledLayerId(layerId, suffix)
     if (map.getLayer(id)) map.removeLayer(id)

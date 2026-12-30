@@ -2,6 +2,7 @@
 // Icons are lucide (single colour, inherit `currentColor`).
 import { useState, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import {
+  Box,
   Image as ImageIcon,
   LayoutTemplate,
   ClipboardList,
@@ -36,6 +37,7 @@ export const ASSET_ICONS: Record<string, IconType> = {
   form: ClipboardList,
   datasource: Database,
   raster: ImageIcon,
+  model: Box,
   field: Smartphone
 }
 
