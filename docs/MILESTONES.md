@@ -24,6 +24,7 @@ Each milestone is a minor version (see [VERSIONING.md](VERSIONING.md)). What cha
 | 0.18.0 | 2026-12-28 | App Builder redesign & live datasets | [App Builder](modules/app-builder.md), [data sources](modules/data-sources.md), [development](DEVELOPMENT.md) | #68, #69, #70, #71, #72, #73, #74 |
 | 0.19.0 | 2026-12-29 | Form Builder & Field collections | [forms](modules/forms.md), [sync & Field](modules/sync-field.md) | #76, #77, #78, #79, #80 |
 | 0.20.0 | 2026-12-29 | Spatial analysis | [spatial analysis](modules/analysis.md) | #82, #83, #84 |
+| 0.21.0 | 2026-12-30 | Map printing & embedding | [Map Studio](modules/map-studio.md), [embedding](modules/embed.md), [public home](modules/public-home.md) | #88, #89, #90, #92 |
 
 ## Before 0.1.0
 
@@ -172,6 +173,14 @@ GeoHub started as `geohub-cms`: separate backend and frontend repositories, from
 - A page in the Catalogue and a dialog in Map Studio, with one form.
 - A [checklist of features](FEATURES.md) that shows what is there and what is not yet.
 - **Database**: migration 0018 adds the table `analyses` and changes no data. An API of 0.19.0 does not start on it, so going back needs the database backup.
+
+## 0.21.0 — Map printing & embedding
+
+- A map of Map Studio printed to PDF or PNG, on A4 or A3, at a fixed scale.
+- Public maps and apps inside other websites, always read without a session. The web server lets other sites frame those pages only, and `GEOHUB_EMBED_ORIGINS` limits the sites.
+- The public page of a map shows the map.
+- Forms and GeoHub Field: a form can be sent to Field right after it is published, and lists show dates and yes/no answers in plain words.
+- **Database**: no migration.
 
 ## Next
 
