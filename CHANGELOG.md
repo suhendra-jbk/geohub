@@ -10,6 +10,9 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - The page of a dataset has a tab *Integrations* with the URLs for other programs, and how to use each of them.
 
 ### Changed
+- API: an API key in the URL (`?access_token=ghk_…`) is refused with a 401. Scripts that did this have to send the header `Authorization: Bearer ghk_…`. The web app and the QGIS plugin are not affected.
+- After 20 wrong API keys in a minute from one address, more wrong keys from there get a 429. Keys that work are not held up.
+- The audit log shows when a revoked or expired API key is still being used, with its owner and the IP address.
 - The OGC API Features URL of a dataset moved from *Overview* to *Integrations*.
 - Spatial analysis: a panel shows that the analysis runs and which dataset it makes, the lists of datasets name the geometry, and *Add a statistic* offers one that is not chosen yet.
 

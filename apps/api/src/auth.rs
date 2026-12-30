@@ -26,9 +26,11 @@ use chrono::Utc;
 use geohub_policy::{effective_privileges, Credential, Principal, Role, ViewerCtx};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::audit::{self, Event};
 use crate::error::{AppError, Result};
 use crate::state::AppState;
 
@@ -134,14 +136,20 @@ pub struct ReqMeta {
     pub user_agent: String,
 }
 
+impl ReqMeta {
+    fn of(parts: &Parts, state: &AppState) -> Self {
+        let connect = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
+        ReqMeta {
+            ip: client_ip(&parts.headers, connect, state.config.trust_proxy),
+            user_agent: parts.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("").chars().take(200).collect(),
+        }
+    }
+}
+
 impl FromRequestParts<AppState> for ReqMeta {
     type Rejection = AppError;
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self> {
-        let connect = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
-        Ok(ReqMeta {
-            ip: client_ip(&parts.headers, connect, state.config.trust_proxy),
-            user_agent: parts.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("").chars().take(200).collect(),
-        })
+        Ok(ReqMeta::of(parts, state))
     }
 }
 
@@ -183,7 +191,7 @@ fn bearer(parts: &Parts) -> Option<String> {
         return h.strip_prefix("Bearer ").map(|s| s.trim().to_string());
     }
     // Tiles/downloads are fetched by MapLibre/<a> tags that cannot set headers;
-    // allow `?access_token=` for GET only.
+    // allow `?access_token=` for GET only. [`resolve`] refuses API keys there.
     if parts.method == axum::http::Method::GET {
         if let Some(q) = parts.uri.query() {
             for pair in q.split('&') {
@@ -229,10 +237,14 @@ async fn resolve(parts: &Parts, state: &AppState) -> Result<Option<Principal>> {
     let header = parts.headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok());
     let basic = header.filter(|_| parts.uri.path().starts_with("/ogc/wfs")).and_then(basic_password);
     if basic.as_ref().is_some_and(|b| !b.starts_with(API_KEY_PREFIX)) {
-        return Err(AppError::Unauthorized);
+        return Err(rejected_key(parts, state, None).await);
     }
     let is_basic = basic.is_some();
     let Some(token) = basic.or_else(|| bearer(parts)) else { return Ok(None) };
+    // Without the header the token came from the URL.
+    if header.is_none() && token.starts_with(API_KEY_PREFIX) {
+        return Err(AppError::KeyInUrl);
+    }
 
     let (user_id, credential) = if let Some(_rest) = token.strip_prefix(API_KEY_PREFIX) {
         let row: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
@@ -243,7 +255,9 @@ async fn resolve(parts: &Parts, state: &AppState) -> Result<Option<Principal>> {
         .bind(sha256(&token))
         .fetch_optional(&state.db)
         .await?;
-        let (key_id, user_id, read_only) = row.ok_or(AppError::Unauthorized)?;
+        let Some((key_id, user_id, read_only)) = row else {
+            return Err(rejected_key(parts, state, Some(&token)).await);
+        };
         if is_basic && !read_only {
             // Not a 401: the program would only ask for the password again, without saying why.
             return Err(AppError::Forbidden("signing in with a password takes a read-only API key; this key can also write"));
@@ -267,6 +281,43 @@ async fn resolve(parts: &Parts, state: &AppState) -> Result<Option<Principal>> {
 
     let row: PrincipalRow = sqlx::query_as(PRINCIPAL_SQL).bind(user_id).fetch_optional(&state.db).await?.ok_or(AppError::Unauthorized)?;
     Ok(Some(principal_from_row(row, credential)))
+}
+
+/// Counts a rejected API key and leaves a trace of it; the caller learns nothing more than "no".
+/// `key` is `None` for a Basic password that is no key at all. What was tried is never written down.
+async fn rejected_key(parts: &Parts, state: &AppState, key: Option<&str>) -> AppError {
+    let meta = ReqMeta::of(parts, state);
+    if !state.key_failures.check(&meta.ip) {
+        return AppError::RateLimited;
+    }
+    /// Key id, name, prefix, whether it is revoked, and its owner: id and user name.
+    type Known = (Uuid, String, String, bool, Uuid, String);
+    let known: sqlx::Result<Option<Known>> = match key {
+        Some(key) => {
+            sqlx::query_as(
+                "SELECT k.id, k.name, k.prefix, k.revoked_at IS NOT NULL, u.id, u.username
+                   FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = $1",
+            )
+            .bind(sha256(key))
+            .fetch_optional(&state.db)
+            .await
+        }
+        None => Ok(None),
+    };
+    match known {
+        Ok(Some((id, name, prefix, revoked, user_id, username))) => {
+            if state.key_audit.check(&format!("{id}:{}", meta.ip)) {
+                let reason = if revoked { "revoked" } else { "expired" };
+                let details = json!({ "key_id": id, "key_name": name, "prefix": prefix, "reason": reason });
+                let event = Event::new("apikey.rejected").target("user", user_id, Some(&username)).details(details);
+                audit::record(state, None, Some(&meta), event).await;
+            }
+        }
+        // Not in the audit log: it cannot be cleaned up, and anybody can send these.
+        Ok(None) => tracing::warn!(ip = %meta.ip, path = parts.uri.path(), "unknown API key"),
+        Err(e) => return e.into(),
+    }
+    AppError::Unauthorized
 }
 
 /// The principal of an active user, for work done on their behalf without a
