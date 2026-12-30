@@ -4,6 +4,7 @@ import type { LayerItem } from '../types/map'
 import {
   encodeElevation,
   extrusionOf,
+  fillOutside,
   flatLayers,
   guessExtrusion,
   heightExpression,
@@ -85,7 +86,19 @@ describe('terrain', () => {
     expect(decode(-9999, { noData: -9999 }, 700)).toBeCloseTo(0, 5)
     expect(decode(NaN, {}, 700)).toBeCloseTo(0, 5)
     expect(decode(0, {}, 700)).toBeCloseTo(0, 5)
+    // Sea level on a coast that goes below it is ground.
+    expect(decode(0, {}, -5)).toBeCloseTo(5, 5)
     expect(decode(7100, { scale: 0.1 }, 700)).toBeCloseTo(10, 5)
+  })
+
+  it('has no hole beyond the edge of the DEM', () => {
+    const px = new Uint8ClampedArray(8)
+    encodeElevation(712, { scale: 1, offset: 0 }, 700, px.subarray(0, 4))
+    const inside = [...px.slice(0, 4)]
+    fillOutside(px)
+    expect([...px.slice(0, 4)]).toEqual(inside)
+    expect(-10_000 + (px[4] * 65536 + px[5] * 256 + px[6]) * 0.1).toBeCloseTo(0, 5)
+    expect(px[7]).toBe(255)
   })
 
   it('leaves nothing raised for paper and the field', () => {

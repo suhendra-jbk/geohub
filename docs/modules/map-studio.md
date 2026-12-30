@@ -65,7 +65,7 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 - **Buildings** (*Style → Height (3D)*, polygon layers): the height comes from a number field, in metres or in floors of a given height, or is the same for all. Empty, zero and negative values take *Height when empty*. The colors of the style stay; *Fill opacity* does not apply to walls, the opacity of the layer does.
 - **Terrain** (*Style → 3D terrain*, a single-band [raster](raster.md) that is not 8-bit): the values are read as metres. A map has one ground, the topmost visible layer that asks for it. The slopes are shaded, and the colors of the raster can be left out so that the basemap or an orthophoto covers the ground.
 - **Exaggeration** applies to the ground and to the buildings on it, so that a building does not drown in its slope.
-- **Heights count from the lowest point of the DEM**, because the ground outside the DEM is at 0. Pixels without data are at that lowest point too.
+- **Heights count from the lowest point of the DEM**, because the ground outside the DEM is at 0. Pixels without data and pixels beyond the edge are put at that lowest point (`geohub-dem` in `lib/cog.ts`): the COG protocol makes them transparent, which MapLibre would read as 10,000 m below.
 - **Clicks**: MapLibre looks for raised features as if the ground were flat, and misses them on a terrain. `lib/pick3d.ts` tests the walls and roofs where they are drawn.
 - Apps, embedded maps and public maps show both. [Field](sync-field.md) and [printing](#printing) stay flat: a tap has to hit the ground, and a tilted sheet has no scale.
 
@@ -84,7 +84,7 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 - Tables (datasets without geometry) cannot be layers.
 - No map editing from App Builder.
 - A building has a flat roof and stands on the ground at its middle, so on a steep slope its uphill side is partly covered. File import drops the Z of a geometry, so heights come from a field.
-- Terrain shows relief, not elevations: the map does not tell the height of a point. The edge of a DEM can show as a step.
+- Terrain shows relief, not elevations: the map does not tell the height of a point. The edge of a DEM shows as a step where the ground there is above its lowest point. An area on two sheets, as DEMNAS has them, needs them merged into one raster first.
 - The API sends coordinates with 7 decimals (about 1 cm), so a snap is not more exact than that.
 
 ## Code

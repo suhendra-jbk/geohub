@@ -74,12 +74,23 @@ export function encodeElevation(
   out: { [i: number]: number }
 ): void {
   const value = dem.offset + raw * dem.scale
-  // Without a declared "no data" value the pixels beyond the edge are 0.
+  // Without a declared "no data" value, a 0 below the lowest point is filling, not ground.
   const empty =
-    !Number.isFinite(value) || raw === dem.noData || (dem.noData === undefined && raw === 0)
+    !Number.isFinite(value) ||
+    raw === dem.noData ||
+    (dem.noData === undefined && raw === 0 && value < lowest)
   const steps = Math.round(((empty ? 0 : value - lowest) + 10_000) * 10)
   out[0] = (steps >> 16) & 255
   out[1] = (steps >> 8) & 255
   out[2] = steps & 255
   out[3] = 255
+}
+
+/**
+ * Puts the pixels beyond the edge of the DEM at its lowest point. The COG protocol makes them
+ * transparent, and MapLibre reads a transparent pixel as 10,000 m below.
+ */
+export function fillOutside(rgba: Uint8ClampedArray): void {
+  for (let i = 0; i < rgba.length; i += 4)
+    if (rgba[i + 3] === 0) encodeElevation(0, { scale: 1, offset: 0 }, 0, rgba.subarray(i, i + 4))
 }
