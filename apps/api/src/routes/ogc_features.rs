@@ -77,7 +77,7 @@ fn to_bbox(e: Extent) -> Option<[f64; 4]> {
 
 /// Extent of the rows the caller may read. A row-restricted caller must never
 /// get the stored full extent, so it is recomputed over their visible rows.
-async fn visible_extent(state: &AppState, p: Option<&Principal>, head: &AssetHead, access: &DataAccess) -> Result<Option<[f64; 4]>> {
+pub async fn visible_extent(state: &AppState, p: Option<&Principal>, head: &AssetHead, access: &DataAccess) -> Result<Option<[f64; 4]>> {
     let id = head.id;
     let ext = match &access.read_rows {
         RowScope::All => {
@@ -157,10 +157,9 @@ pub async fn conformance(State(state): State<AppState>, MaybeAuth(p): MaybeAuth,
     })))
 }
 
-pub async fn collections(State(state): State<AppState>, MaybeAuth(p): MaybeAuth, meta: ReqMeta, headers: HeaderMap) -> Result<Response> {
-    check_rate(&state, p.as_ref(), &meta)?;
-    let base = base_url(&state, &headers);
-    let (uid, org, admin, teams) = acl::visible_binds(p.as_ref());
+/// Every dataset for which [`readable_collection`] succeeds, by title.
+pub async fn readable_collections(state: &AppState, p: Option<&Principal>) -> Result<Vec<(AssetHead, DataAccess)>> {
+    let (uid, org, admin, teams) = acl::visible_binds(p);
     let sql = format!(
         "SELECT a.id FROM assets a
           WHERE a.asset_type = 'dataset' AND COALESCE(a.config->>'kind', '') <> 'table' AND {}
@@ -171,10 +170,19 @@ pub async fn collections(State(state): State<AppState>, MaybeAuth(p): MaybeAuth,
         sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(uid).bind(org).bind(admin).bind(teams).fetch_all(&state.db).await?;
     let mut out = Vec::with_capacity(ids.len());
     for (id,) in ids {
-        let (head, access) = acl::dataset_access(&state, p.as_ref(), id).await?;
-        if !access.can_read() {
-            continue;
+        let (head, access) = acl::dataset_access(state, p, id).await?;
+        if access.can_read() {
+            out.push((head, access));
         }
+    }
+    Ok(out)
+}
+
+pub async fn collections(State(state): State<AppState>, MaybeAuth(p): MaybeAuth, meta: ReqMeta, headers: HeaderMap) -> Result<Response> {
+    check_rate(&state, p.as_ref(), &meta)?;
+    let base = base_url(&state, &headers);
+    let mut out = Vec::new();
+    for (head, access) in readable_collections(&state, p.as_ref()).await? {
         let bbox = visible_extent(&state, p.as_ref(), &head, &access).await?;
         out.push(collection_json(&base, &head, bbox));
     }

@@ -1296,6 +1296,7 @@ dependencies = [
  "hmac 0.12.1",
  "jsonwebtoken",
  "libc",
+ "quick-xml 0.38.4",
  "reqwest",
  "rusty-s3",
  "serde",

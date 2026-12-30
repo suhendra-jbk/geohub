@@ -88,7 +88,7 @@ Details: [data sources](modules/data-sources.md), [OGC and QGIS](modules/ogc-qgi
 - [x] WMS, WFS, WMTS, XYZ and TMS layers from elsewhere
 - [x] OGC API Features output (read-only)
 - [x] QGIS: view, clone and send edits with a plugin (acceptance in QGIS 4.4 is not finished)
-- [ ] WFS output, for ArcGIS Pro and older systems
+- [x] WFS 2.0 output (read-only), for ArcGIS and older systems
 - [ ] WMS or WMTS output
 - [ ] Editing through OGC API Features
 - [ ] Webhooks

@@ -18,7 +18,10 @@ use axum::{
     extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts},
     http::{header, request::Parts, HeaderMap},
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use base64::{
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+    Engine,
+};
 use chrono::Utc;
 use geohub_policy::{effective_privileges, Credential, Principal, Role, ViewerCtx};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
@@ -177,6 +180,11 @@ impl FromRequestParts<AppState> for MaybeAuth {
 
 fn bearer(parts: &Parts) -> Option<String> {
     if let Some(h) = parts.headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
+        if parts.uri.path().starts_with("/ogc/wfs") {
+            if let Some(password) = basic_password(h) {
+                return Some(password);
+            }
+        }
         return h.strip_prefix("Bearer ").map(|s| s.trim().to_string());
     }
     // Tiles/downloads are fetched by MapLibre/<a> tags that cannot set headers;
@@ -191,6 +199,19 @@ fn bearer(parts: &Parts) -> Option<String> {
         }
     }
     None
+}
+
+/// The password of a Basic `Authorization` header. Desktop WFS clients can only send a user name
+/// and a password, so they send an API key as the password. Not for other routes: a browser
+/// repeats Basic credentials on its own, which would let other sites write as the user.
+fn basic_password(header: &str) -> Option<String> {
+    let (scheme, value) = header.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("basic") {
+        return None;
+    }
+    // What cannot be read is still a credential, and gets refused as one.
+    let decoded = STANDARD.decode(value.trim()).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+    Some(decoded.split_once(':').map(|(_, p)| p.trim().to_string()).unwrap_or_default())
 }
 
 #[derive(sqlx::FromRow)]
@@ -334,6 +355,15 @@ mod tests {
         let (a, b) = (random_token(), random_token());
         assert_ne!(a, b);
         assert_eq!(a.len(), 43);
+    }
+
+    #[test]
+    fn basic_credentials() {
+        let h = |s: &str| format!("Basic {}", STANDARD.encode(s));
+        assert_eq!(basic_password(&h("budi:ghk_abc")).as_deref(), Some("ghk_abc"));
+        assert_eq!(basic_password(&h("no colon")).as_deref(), Some(""));
+        assert_eq!(basic_password("basic %%%").as_deref(), Some(""));
+        assert_eq!(basic_password("Bearer ghk_abc"), None);
     }
 
     #[test]

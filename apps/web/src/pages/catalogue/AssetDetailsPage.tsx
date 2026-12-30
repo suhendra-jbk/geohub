@@ -470,6 +470,27 @@ function layersOf(a: PortalAsset): LayerRow[] {
   }))
 }
 
+function CopyableUrl({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <span className="ad-inline">
+      <code>{url}</code>
+      <button
+        className="ui-icon-btn sm"
+        title={tx('Salin URL', 'Copy URL')}
+        onClick={() => {
+          void navigator.clipboard?.writeText(url).then(() => {
+            setCopied(true)
+            window.setTimeout(() => setCopied(false), 1500)
+          })
+        }}
+      >
+        {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
+      </button>
+    </span>
+  )
+}
+
 function Overview({
   asset,
   folderTitle,
@@ -488,8 +509,6 @@ function Overview({
   const layers = layersOf(asset)
   const hosted = isData(asset)
   const [copied, setCopied] = useState(false)
-  const [ogcCopied, setOgcCopied] = useState(false)
-  const ogcUrl = `${window.location.origin}/ogc/collections/${asset.id}`
 
   const facts: [string, ReactNode][] = [
     [tx('Jenis', 'Type'), t('typeLabel.' + assetFacet(asset))],
@@ -540,25 +559,11 @@ function Overview({
       ? ([
           [
             tx('URL OGC API Features', 'OGC API Features URL'),
-            <span className="ad-inline" key="ogc">
-              <code>{ogcUrl}</code>
-              <button
-                className="ui-icon-btn sm"
-                title={tx('Salin URL', 'Copy URL')}
-                onClick={() => {
-                  void navigator.clipboard?.writeText(ogcUrl).then(() => {
-                    setOgcCopied(true)
-                    window.setTimeout(() => setOgcCopied(false), 1500)
-                  })
-                }}
-              >
-                {ogcCopied ? (
-                  <Check size={14} strokeWidth={2} />
-                ) : (
-                  <Copy size={14} strokeWidth={1.75} />
-                )}
-              </button>
-            </span>
+            <CopyableUrl key="ogc" url={`${window.location.origin}/ogc/collections/${asset.id}`} />
+          ],
+          [
+            tx('URL WFS', 'WFS URL'),
+            <CopyableUrl key="wfs" url={`${window.location.origin}/ogc/wfs/${asset.id}`} />
           ]
         ] as [string, ReactNode][])
       : []),

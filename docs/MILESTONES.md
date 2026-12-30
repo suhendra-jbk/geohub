@@ -185,6 +185,5 @@ Follow-ups to [hosted rasters](modules/raster.md): raster layers in App Builder'
 Follow-ups to [single sign-on and two-step verification](modules/sso-mfa.md): forced MFA by role, WebAuthn and per-organization providers remain.
 
 Feature candidates, in priority order:
-1. **WFS 2.0 output**, for ArcGIS Pro and older systems that cannot read OGC API Features. It must use the same policy layer as `/ogc`.
-2. **Map printing, embed codes and signed webhooks**. Webhooks would let other systems react to new Field submissions.
-3. Later: **3D Tiles, BIM (IFC) and LiDAR (COPC)**, for facility and building management.
+1. **Map printing, embed codes and signed webhooks**. Webhooks would let other systems react to new Field submissions.
+2. Later: **3D Tiles, BIM (IFC) and LiDAR (COPC)**, for facility and building management.

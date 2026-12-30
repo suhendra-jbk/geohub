@@ -63,6 +63,10 @@ Each rule has a `principal` (any / authenticated / user / team / role≥), a `ro
 - **Related tables** are read and written with the child table's own permission and policies; counts only include child rows (and parent features) the caller can read. If a column policy hides the relation key, that relation does not exist for the user: it is not listed, related reads and counts return 404, and writes that set the key are denied. A key may only point to a parent feature the writer can read, and the denial message is the same whether the parent is missing, deleted or out of scope, so it cannot be used to probe.
 - **Package actions** (`include_related` on share, visibility and delete) only touch related tables the caller manages; the rest are skipped and reported.
 
+## 4a. API keys over WFS
+
+Desktop WFS clients can only send a user name and a password, so `/ogc/wfs` also takes an API key as the password of HTTP Basic. The user name is ignored and account passwords are refused, so two-step verification cannot be bypassed. No other route accepts Basic: browsers repeat Basic credentials on their own, which would let another site write as the user. `/ogc/wfs` only reads. Give such programs a read-only key.
+
 ## 5. Object storage
 
 - File bytes never pass through the API. After authorization, the client requests a presigned URL (PUT 15 minutes / GET 5 minutes).

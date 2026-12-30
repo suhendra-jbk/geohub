@@ -6,6 +6,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ### Added
 - Map Studio: print a map to PDF or PNG, on A4 or A3, at a fixed scale, with a title, legend, scale bar and north arrow.
+- WFS 2.0 output (read-only) at `/ogc/wfs`, for ArcGIS and older desktop GIS that cannot read OGC API Features. `/ogc/wfs/{dataset id}` is the same service with one dataset. Sharing and the row and column policies apply as everywhere else.
+- Desktop programs that only know a user name and a password can sign in to WFS with an API key as the password.
 
 ### Fixed
 - On a phone, the layer buttons of Map Studio no longer cover its dialogs.
