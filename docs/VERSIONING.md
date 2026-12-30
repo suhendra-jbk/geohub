@@ -6,11 +6,26 @@ GeoHub uses [Semantic Versioning](https://semver.org/) in its `0.x` form, with n
 
 | Change | Bump | Example |
 |---|---|---|
-| A milestone: new module or feature set (see [MILESTONES.md](MILESTONES.md)) | minor | 0.7.0 → 0.8.0 |
-| Fixes only, no new behaviour | patch | 0.7.0 → 0.7.1 |
+| New features since the last version, one or several together (see [MILESTONES.md](MILESTONES.md)) | minor | 0.7.0 → 0.8.0 |
+| Urgent fixes only, no new behaviour | patch | 0.7.0 → 0.7.1 |
 | First release that commits to a stable API and data model | major | 0.x → 1.0.0 |
 
 While the major version is 0, a minor version may change an API or require a manual step. Its CHANGELOG entry says so under **Changed** or **Removed**.
+
+## When to publish
+
+A merged pull request is not a release. Changes collect on `main`, under `## [Unreleased]` in the CHANGELOG, until the next version.
+
+| Version | When |
+|---|---|
+| Minor | At most once a week, with everything merged since the last one. No new feature that week: no version. |
+| Patch | At once, but only for an urgent problem: a security hole, lost or wrong data, or a main feature that cannot be used. |
+
+- Other fixes wait for the next minor version.
+- A patch is made from `main`, so it would carry the unreleased features too. When `main` has any, publish a minor version instead, also within the week.
+- Staging is updated once per version, after its backup.
+
+Each version costs two CI runs, two image builds, a backup and a check of staging, and people who run GeoHub have to read what changed. Until 0.21.0 every finished feature became a version, which gave five of them in three days.
 
 ## Where the version lives
 
