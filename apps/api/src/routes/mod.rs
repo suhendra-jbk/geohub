@@ -25,6 +25,7 @@ pub mod schema;
 pub mod sso;
 pub mod teams;
 pub mod tiles;
+pub mod wfs;
 
 use std::time::Duration;
 
@@ -142,6 +143,9 @@ pub fn router(state: AppState) -> Router {
         .route("/ogc/collections/{id}", get(ogc_features::collection))
         .route("/ogc/collections/{id}/items", get(ogc_features::items))
         .route("/ogc/collections/{id}/items/{fid}", get(ogc_features::item))
+        // read-only WFS 2.0, for clients without OGC API - Features
+        .route("/ogc/wfs", get(wfs::all))
+        .route("/ogc/wfs/{id}", get(wfs::one))
         .route("/api/datasources/kinds", get(datasources::kinds))
         .route("/api/assets/{id}/secrets", put(datasources::put_secrets))
         .route("/api/assets/{id}/datasource/test", post(datasources::test))

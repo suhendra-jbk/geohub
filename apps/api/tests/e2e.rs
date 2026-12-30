@@ -2339,6 +2339,166 @@ async fn ogc_features() {
     eprintln!("ogc_features OK");
 }
 
+/// Status, headers and text of a WFS request.
+async fn wfs(req: reqwest::RequestBuilder) -> (StatusCode, reqwest::header::HeaderMap, String) {
+    let res = req.send().await.unwrap();
+    let (status, headers) = (res.status(), res.headers().clone());
+    (status, headers, res.text().await.unwrap())
+}
+
+#[tokio::test]
+async fn wfs_output() {
+    let Some(c) = history_ctx().await else {
+        eprintln!("GEOHUB_E2E_URL not set; skipping");
+        return;
+    };
+    let (admin, worker, run) = (&c.admin, &c.worker, &c.run);
+    let base = std::env::var("GEOHUB_E2E_URL").unwrap();
+    let anon = Api::new(&base);
+    let get = |api: &Api, path: &str| wfs(api.req(reqwest::Method::GET, path));
+
+    // B has an awkward name; the dataset has no schema, so its fields come from the rows.
+    let mut b = point("B <&> \"C\"", "Jakarta", json!(50));
+    b["geometry"]["coordinates"] = json!([106.80, -6.20]);
+    let (s, d) = admin
+        .post("/api/assets", json!({ "title": format!("Sites & wfs {run}"), "type": "dataset", "access": "private", "config": { "kind": "vector", "data": { "type": "FeatureCollection", "features": [point("A", "Cikarang", json!(10)), b] } } }))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    let ds = uid(&d);
+    let name = format!("ds_{}", ds.replace('-', ""));
+    let table = new_table(admin, &format!("Tabel-wfs {run}")).await;
+    let (s, v) = admin
+        .put(&format!("/api/assets/{ds}/shares"), json!({ "principal_type": "team", "principal_id": c.team_id, "permission": "view" }))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (s, v) = admin
+        .post(
+            &format!("/api/assets/{ds}/policies"),
+            json!({ "name": "Cikarang only", "rule": {
+                "principal": { "kind": "team", "id": c.team_id },
+                "row_filter": { "op": "eq", "field": "district", "value": "Cikarang" },
+                "fields": ["name", "district"]
+            }}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+
+    // ---- capabilities: readable spatial datasets, with the extent the caller may know
+    let caps = "service=WFS&request=GetCapabilities";
+    let (s, h, all) = get(admin, &format!("/ogc/wfs?{caps}")).await;
+    assert_eq!(s, StatusCode::OK, "{all}");
+    assert!(h["content-type"].to_str().unwrap().starts_with("text/xml"));
+    assert_eq!(h["cache-control"], "private, no-cache");
+    assert!(all.contains(&format!("<wfs:Name>geohub:{name}</wfs:Name>")) && all.contains(&format!("Sites &amp; wfs {run}")));
+    assert!(!all.contains(&table.replace('-', "")), "tables are not feature types");
+    let (_, _, own) = get(worker, &format!("/ogc/wfs/{ds}?{caps}")).await;
+    assert_eq!(own.matches("<wfs:FeatureType>").count(), 1);
+    assert!(own.contains(&format!("/ogc/wfs/{ds}\"")) && own.contains("<ows:LowerCorner>107.15 -6.3<"), "{own}");
+    let (s, _, public) = get(&anon, &format!("/ogc/wfs?{caps}")).await;
+    assert!(s == StatusCode::OK && !public.contains(&name));
+
+    // ---- anonymous on a private, missing or table dataset: the same request for a login
+    for id in [ds.clone(), uuid::Uuid::new_v4().to_string(), table.clone()] {
+        let (s, h, body) = get(&anon, &format!("/ogc/wfs/{id}?{caps}")).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED, "{body}");
+        assert!(h["www-authenticate"].to_str().unwrap().starts_with("Basic"), "{h:?}");
+        assert!(body.contains("ExceptionReport"));
+    }
+
+    // ---- an API key as the password; on this route only
+    let (s, key) = worker.post("/api/me/api-keys", json!({ "name": format!("wfs-{run}"), "read_only": true, "expires_in_days": 1 })).await;
+    assert_eq!(s, StatusCode::OK, "{key}");
+    let key = key["key"].as_str().unwrap();
+    let basic = |path: &str, pw: &str| wfs(anon.http.get(format!("{base}{path}")).basic_auth("anyone", Some(pw)));
+    assert_eq!(basic(&format!("/ogc/wfs/{ds}?{caps}"), key).await.0, StatusCode::OK);
+    assert_eq!(basic(&format!("/ogc/wfs?{caps}"), "ghk_wrong").await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(basic(&format!("/ogc/wfs?{caps}"), "worker-password-1").await.0, StatusCode::UNAUTHORIZED, "not the account password");
+    assert_eq!(basic("/api/me", key).await.0, StatusCode::UNAUTHORIZED, "Basic is for WFS only");
+    let session = worker.token.as_deref().unwrap();
+    assert_eq!(basic(&format!("/ogc/wfs?{caps}"), session).await.0, StatusCode::UNAUTHORIZED, "not the token of a session");
+    let (s, rw) =
+        worker.post("/api/me/api-keys", json!({ "name": format!("wfs-rw-{run}"), "read_only": false, "expires_in_days": 1 })).await;
+    assert_eq!(s, StatusCode::OK, "{rw}");
+    let rw = rw["key"].as_str().unwrap();
+    let (s, _, body) = basic(&format!("/ogc/wfs/{ds}?{caps}"), rw).await;
+    assert!(s == StatusCode::FORBIDDEN && body.contains("read-only API key"), "a key that can write is refused: {s} {body}");
+    let bearer = anon.http.get(format!("{base}/ogc/wfs/{ds}?{caps}")).bearer_auth(rw);
+    assert_eq!(wfs(bearer).await.0, StatusCode::OK, "as a Bearer token it still reads");
+
+    // ---- schema: hidden columns are not named
+    let op = |r: &str| format!("/ogc/wfs?service=WFS&version=2.0.0&request={r}&typeNames=geohub:{name}");
+    let (s, _, xsd) = get(admin, &op("DescribeFeatureType")).await;
+    assert_eq!(s, StatusCode::OK, "{xsd}");
+    assert!(xsd.contains("name=\"geom\" type=\"gml:PointPropertyType\"") && xsd.contains("name=\"pop\""), "{xsd}");
+    let (_, _, xsd) = get(worker, &op("DescribeFeatureType")).await;
+    assert!(xsd.contains("name=\"district\"") && !xsd.contains("name=\"pop\""), "{xsd}");
+
+    // ---- features: policies, hits, paging, bbox, coordinate systems
+    let features = op("GetFeature");
+    let (s, h, fc) = get(worker, &features).await;
+    assert_eq!(s, StatusCode::OK, "{fc}");
+    assert_eq!(h["content-type"], "application/gml+xml; version=3.2");
+    assert!(fc.contains("numberMatched=\"1\" numberReturned=\"1\"") && fc.contains("<geohub:name>A</geohub:name>"), "{fc}");
+    assert!(!fc.contains("Jakarta") && !fc.contains("geohub:pop"), "{fc}");
+    assert!(fc.contains("<gml:pos>-6.3 107.15</gml:pos>"), "latitude first by default: {fc}");
+    let (_, _, hits) = get(worker, &format!("{features}&resultType=hits")).await;
+    assert!(hits.contains("numberMatched=\"1\" numberReturned=\"0\"") && !hits.contains("<wfs:member>"), "{hits}");
+    let (_, _, p1) = get(admin, &format!("{features}&count=1&access_token=")).await;
+    assert!(p1.contains("numberMatched=\"2\" numberReturned=\"1\" next=\""), "{p1}");
+    let next = p1.split("next=\"").nth(1).unwrap().split('"').next().unwrap().replace("&amp;", "&");
+    assert!(!next.contains("access_token"), "{next}");
+    let (_, _, p2) = get(admin, &next[next.find("/ogc/").unwrap()..]).await;
+    assert!(p2.contains("numberReturned=\"1\"") && !p2.contains("next="), "{p2}");
+    assert!(format!("{p1}{p2}").contains("<geohub:name>B &lt;&amp;&gt; &quot;C&quot;</geohub:name>"));
+    for bbox in ["-6.25,106.7,-6.15,106.9", "106.7,-6.25,106.9,-6.15,EPSG:4326"] {
+        let (_, _, r) = get(admin, &format!("{features}&bbox={bbox}&srsName=EPSG:4326")).await;
+        assert!(r.contains("numberMatched=\"1\"") && r.contains("<gml:pos>106.8 -6.2</gml:pos>"), "{bbox}: {r}");
+    }
+    // GDAL sends its box as a filter
+    let filter = "<Filter><BBOX><ValueReference>geom</ValueReference><gml:Envelope><gml:lowerCorner>-6.25 106.7</gml:lowerCorner><gml:upperCorner>-6.15 106.9</gml:upperCorner></gml:Envelope></BBOX></Filter>";
+    let (_, _, r) = get(admin, &format!("{features}&filter={filter}")).await;
+    assert!(r.contains("numberMatched=\"1\"") && r.contains("Jakarta"), "{r}");
+    let (_, _, r) = get(worker, &format!("{features}&filter={filter}")).await;
+    assert!(r.contains("numberMatched=\"0\""), "a filter only narrows the policy: {r}");
+    let (_, _, r) = get(admin, &format!("{features}&propertyName=geohub:pop")).await;
+    assert!(r.contains("<geohub:pop>") && !r.contains("<geohub:name>") && !r.contains("<geohub:geom>"), "{r}");
+
+    // ---- one feature; one outside the policy is like one that does not exist
+    let (_, all) = admin.get(&format!("/api/assets/{ds}/features")).await;
+    let id = |n: &str| {
+        let f = all["features"].as_array().unwrap().iter().find(|f| f["properties"]["district"] == n).unwrap();
+        format!("{name}.{}", f["id"].as_str().unwrap())
+    };
+    let by_id = "/ogc/wfs?service=WFS&version=2.0.0&request=GetFeature&storedQuery_id=urn:ogc:def:query:OGC-WFS::GetFeatureById&id=";
+    let (s, _, f) = get(worker, &format!("{by_id}{}", id("Cikarang"))).await;
+    assert!(s == StatusCode::OK && f.contains(&format!("<geohub:{name} gml:id=\"{}\"", id("Cikarang"))), "{f}");
+    assert_eq!(get(worker, &format!("{by_id}{}", id("Jakarta"))).await.0, StatusCode::NOT_FOUND);
+    let (_, _, r) = get(worker, &format!("/ogc/wfs?service=WFS&request=GetFeature&resourceId={}", id("Jakarta"))).await;
+    assert!(r.contains("numberMatched=\"0\""), "{r}");
+    let other = new_dataset(admin, &format!("Other-wfs {run}"), vec![point("Z", "Bekasi", json!(1))]).await;
+    let (s, _, _) = get(admin, &features.replace("/ogc/wfs?", &format!("/ogc/wfs/{other}?"))).await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "a dataset service has one dataset");
+
+    // ---- what is not supported is refused, not ignored
+    for (extra, code) in [
+        ("&filter=<Filter><PropertyIsNull/></Filter>", "OptionNotSupported"),
+        ("&filter=<Filter/>&bbox=1,2,3,4", "InvalidParameterValue"),
+        ("&sortBy=name", "OptionNotSupported"),
+        ("&bbox=1,2,3", "InvalidParameterValue"),
+        ("&srsName=EPSG:1", "InvalidParameterValue"),
+        ("&propertyName=nope", "InvalidParameterValue"),
+        ("&outputFormat=application/json", "InvalidParameterValue"),
+    ] {
+        let (s, _, r) = get(admin, &format!("{features}{extra}")).await;
+        assert!(s == StatusCode::BAD_REQUEST && r.contains(code), "{extra}: {s} {r}");
+    }
+    let (s, _, r) = get(admin, "/ogc/wfs?service=WFS&request=Transaction").await;
+    assert!(s == StatusCode::BAD_REQUEST && r.contains("OperationNotSupported"), "{r}");
+    let (_, _, r) = get(admin, &format!("/ogc/wfs?{caps}&acceptVersions=1.1.0")).await;
+    assert!(r.contains("VersionNegotiationFailed"), "{r}");
+    eprintln!("wfs_output OK");
+}
+
 // ======================================================================== file import
 
 fn fixture(name: &str) -> Vec<u8> {

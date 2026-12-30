@@ -55,6 +55,9 @@ bytes = "1"
 # file import: unzip uploads (deflate only, pure Rust)
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
+# WFS: the FILTER parameter
+quick-xml = "0.38"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2" # setrlimit for the geohub-ingest child
 
