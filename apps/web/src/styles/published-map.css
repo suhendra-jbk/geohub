@@ -1,0 +1,80 @@
+/* A saved map to look at: in another site (/embed/map) and on the page of a public map. */
+.pm {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+.pm-legend {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 70px);
+}
+.pm-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm);
+}
+.pm-legend .pm-card {
+  width: 220px;
+  max-width: 100%;
+  max-height: min(60vh, 420px);
+}
+.pm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+.pm-popup {
+  position: absolute;
+  z-index: 4;
+  right: 10px;
+  bottom: 34px;
+  width: min(320px, calc(100% - 20px));
+  max-height: 60%;
+}
+.pm-link {
+  position: absolute;
+  z-index: 2;
+  /* Above the scale; the credits take the rest of the bottom on a narrow map. */
+  left: 10px;
+  bottom: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+/* A page in another site: the map or the app, and nothing around it. */
+.embed-page {
+  height: 100vh;
+  height: 100dvh;
+}
+.embed-message {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  padding: var(--space-4);
+  text-align: center;
+}
+.pa-map {
+  height: min(64vh, 560px);
+  padding: 0;
+  overflow: hidden;
+}

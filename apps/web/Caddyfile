@@ -9,11 +9,19 @@
 	root * /srv
 	header -Server
 
+	# Other sites may frame the pages under /embed/, and nothing else. EMBED_ORIGINS limits which
+	# sites: a list like "https://www.example.com https://intra.example.com", or 'none'.
+	map {path} {frame_ancestors} {
+		~^/embed/ "'self' {$EMBED_ORIGINS:*}"
+		default "'none'"
+	}
+	@closed not path_regexp ^/embed/
+	header @closed X-Frame-Options "DENY"
+
 	# Security headers (API responses carry their own).
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data: https:; connect-src 'self' data: https: http:; worker-src 'self' blob:; child-src blob:; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data: https:; connect-src 'self' data: https: http:; worker-src 'self' blob:; child-src blob:; frame-src 'self' https:; frame-ancestors {frame_ancestors}; base-uri 'self'; form-action 'self'; object-src 'none'"
 		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "geolocation=(self), camera=(self), microphone=(self)"
 	}

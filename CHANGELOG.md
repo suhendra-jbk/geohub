@@ -6,6 +6,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ### Added
 - Map Studio: print a map to PDF or PNG, on A4 or A3, at a fixed scale, with a title, legend, scale bar and north arrow.
+- Public maps and apps can be embedded in other sites. *Embed* on their page gives the code and tells which of their data is not public. `GEOHUB_EMBED_ORIGINS` limits the sites that may do so.
+- The public page of a map shows the map, with its legend and pop-ups.
 
 ### Fixed
 - On a phone, the layer buttons of Map Studio no longer cover its dialogs.

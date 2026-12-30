@@ -11,6 +11,9 @@ import { previewKind } from '../../lib/assetPreview'
 import { Loading } from '../../components/ui/Loading'
 import '../../styles/asset-details.css'
 
+const PublishedMap = lazy(() =>
+  import('../../components/PublishedMap').then((m) => ({ default: m.PublishedMap }))
+)
 const AssetPreviewMap = lazy(() => import('../../components/asset/AssetPreviewMap'))
 
 /** A public item, read-only. Opening it for real (Map Studio, downloads, editing) needs an account. */
@@ -84,6 +87,13 @@ export function PublicAssetPage() {
           <section className="ad-card ad-preview">
             <Suspense fallback={<div className="ad-map ad-map-wait" />}>
               <AssetPreviewMap asset={asset} />
+            </Suspense>
+          </section>
+        )}
+        {asset.type === 'map' && (
+          <section className="ad-card ad-preview pa-map">
+            <Suspense fallback={<Loading size="page" />}>
+              <PublishedMap mapId={asset.id} />
             </Suspense>
           </section>
         )}

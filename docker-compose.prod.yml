@@ -17,7 +17,9 @@ services:
 
   web:
     ports: !reset []
-    environment: !reset {}
+    environment: !override
+      # Which sites may show the pages under /embed/ (public maps and apps).
+      EMBED_ORIGINS: ${GEOHUB_EMBED_ORIGINS:-*}
     build:
       target: !reset null # the built app on Caddy, not the dev server
       args:
