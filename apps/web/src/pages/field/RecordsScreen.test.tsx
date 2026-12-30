@@ -216,6 +216,35 @@ it('offers a form that was not saved again', async () => {
   expect(await savedForms('A')).toEqual([])
 })
 
+it('opens its only form at once, unless one was not saved', async () => {
+  await db.put('datasets', table())
+  await open(collection(), '/field/A?fill=1')
+  await type(control('judul'), 'Langsung')
+  await save()
+  expect(text()).toContain('Catatan (1)')
+  expect(document.querySelector('.field-form')).toBeNull()
+  erase()
+  await keepForm({
+    key: 'k',
+    deploymentId: 'A',
+    layerId: 'ds',
+    title: 'Laporan',
+    draft: { id: null, geometry: null, props: {} },
+    values: { judul: 'Setengah jadi' },
+    photos: [],
+    storedId: null,
+    at: '2026-12-29T01:00:00Z'
+  })
+  await open(collection(), '/field/A?fill=1')
+  expect(document.querySelector('.field-form')).toBeNull()
+  expect(text()).toContain('Isian belum disimpan')
+  erase()
+  await dropForm('k')
+  await db.put('datasets', table({ canWrite: false }))
+  await open(collection(), '/field/A?fill=1')
+  expect(document.querySelector('.field-form')).toBeNull()
+})
+
 it('adds nothing where the officer may not, or where the parent is needed', async () => {
   await db.put('datasets', table({ canWrite: false }))
   await db.put('features', row('f1', 'Laporan 1'))

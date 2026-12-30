@@ -63,7 +63,7 @@ export const formTemplates = (): FormTemplate[] => [
       return build([
         ['location', tx('Lokasi aset', 'Asset location'), point],
         ['text', tx('Kode aset', 'Asset code'), { required: true }],
-        ['date', tx('Tanggal inspeksi', 'Inspection date'), { required: true }],
+        ['date', tx('Tanggal inspeksi', 'Inspection date'), { required: true, autofill: 'today' }],
         [
           'choice',
           condition,
@@ -131,7 +131,7 @@ export const formTemplates = (): FormTemplate[] => [
     ),
     build: () =>
       build([
-        ['date', tx('Tanggal', 'Date'), { required: true }],
+        ['date', tx('Tanggal', 'Date'), { required: true, autofill: 'today' }],
         ['text', tx('Barang atau pekerjaan', 'Goods or work'), { required: true }],
         [
           'number',

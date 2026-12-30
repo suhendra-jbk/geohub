@@ -422,7 +422,11 @@ export function FieldPage() {
               online={online}
               sync={sync}
               busy={busy}
-              onOpen={(id) => navigate(`/field/${id}`)}
+              onOpen={(id) => {
+                // With one form there is nothing to choose: straight to filling it in.
+                const one = deployments?.find((d) => d.id === id)?.targets?.length === 1
+                navigate(`/field/${id}${one ? '?fill=1' : ''}`)
+              }}
               onDownload={(id) => void download(id)}
               onReload={(id) => void download(id, true)}
               onSync={(d) => void syncOne(d)}

@@ -22,7 +22,7 @@ it('shows a question when its condition is met, and asks for it then', async () 
   expect(labels()).toContain('Kekurangannya')
   await click(button('Coba simpan'))
   expect(document.querySelector('.field-note.err')?.textContent).toBe(
-    'Wajib diisi: Tanggal, Barang atau pekerjaan, Kekurangannya, Nama penerima, Tanda tangan penerima'
+    'Wajib diisi: Barang atau pekerjaan, Kekurangannya, Nama penerima, Tanda tangan penerima'
   )
   await click(control('Diterima lengkap').querySelectorAll('input')[0])
   expect(labels()).not.toContain('Kekurangannya')
