@@ -62,6 +62,12 @@ export function flatLayers(layers: LayerItem[]): LayerItem[] {
   )
 }
 
+/** North-west: with light from below, valleys look like ridges. */
+export const DEFAULT_SUN = 315
+
+/** The nearest of the eight compass points, as an index clockwise from north. */
+export const compassPoint = (degrees: number): number => Math.round((degrees % 360) / 45) % 8
+
 /**
  * One pixel of a DEM as MapLibre reads elevations (Mapbox Terrain-RGB: 0.1 m steps from -10,000 m).
  * Heights count from the lowest point of the DEM, because the ground outside it is at 0: a site at

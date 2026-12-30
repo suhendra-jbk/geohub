@@ -3,7 +3,7 @@ import { LayerItem } from '../types/map'
 import { buildRenderData, colorExpression, layerLabels, sizeExpression } from './layerView'
 import { cogSourceUrl, demSourceUrl, isCogLayer, registerCogProtocol } from './cog'
 import { cogRenderUrl, rasterPaint } from './rasterStyle'
-import { extrusionOf, heightExpression, terrainLayer } from './scene3d'
+import { DEFAULT_SUN, extrusionOf, heightExpression, terrainLayer } from './scene3d'
 
 /** Sub-layers per map layer, bottom to top. */
 const GEOMETRY_SUFFIXES = [
@@ -305,6 +305,11 @@ export function syncLayersToMap(
 const TERRAIN_SOURCE = 'geohub-terrain'
 /** MapLibre wants the shading to have a source of its own. */
 const SHADE_SOURCE = 'geohub-shade'
+/** MapLibre's own light on 3D buildings, which turns with the view. */
+const DEFAULT_LIGHT: maplibregl.LightSpecification = {
+  anchor: 'viewport',
+  position: [1.15, 210, 30]
+}
 
 /** Back to flat ground. */
 export function clearTerrain(map: maplibregl.Map): void {
@@ -313,6 +318,7 @@ export function clearTerrain(map: maplibregl.Map): void {
   if (map.getSource(SHADE_SOURCE)) map.removeSource(SHADE_SOURCE)
   if (!map.getSource(TERRAIN_SOURCE)) return
   map.setTerrain(null)
+  map.setLight(DEFAULT_LIGHT)
   map.removeSource(TERRAIN_SOURCE)
 }
 
@@ -329,9 +335,11 @@ function syncTerrain(map: maplibregl.Map, ground: ReturnType<typeof terrainLayer
     if (src && src.url !== url) clearTerrain(map)
     for (const id of [TERRAIN_SOURCE, SHADE_SOURCE])
       if (!map.getSource(id)) map.addSource(id, { type: 'raster-dem', url, tileSize: 256 })
-    const { exaggeration } = ground.terrain
+    const { exaggeration, sun = DEFAULT_SUN } = ground.terrain
     if (map.getTerrain()?.exaggeration !== exaggeration)
       map.setTerrain({ source: TERRAIN_SOURCE, exaggeration })
+    // The slopes and the buildings on them share one sun, which stays put when the map turns.
+    map.setLight({ anchor: 'map', position: [1.15, sun, 30] })
     syncPaintLayer(
       map,
       styledLayerId(ground.id, 'shade'),
@@ -339,7 +347,11 @@ function syncTerrain(map: maplibregl.Map, ground: ReturnType<typeof terrainLayer
       undefined,
       'hillshade',
       ground.terrain.shade === false ? 'none' : 'visible',
-      { 'hillshade-exaggeration': 0.5 }
+      {
+        'hillshade-exaggeration': 0.5,
+        'hillshade-illumination-anchor': 'map',
+        'hillshade-illumination-direction': sun
+      }
     )
   } catch (err) {
     console.warn('Terrain notice for ' + ground?.id, err)

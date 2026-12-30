@@ -253,6 +253,8 @@ export interface LayerTerrain {
   hideImage?: boolean
   /** Shaded slopes; on unless false. */
   shade?: boolean
+  /** Where the sunlight comes from, in degrees clockwise from north; `DEFAULT_SUN` unless set. */
+  sun?: number
 }
 
 export interface LayerItemConfig {
