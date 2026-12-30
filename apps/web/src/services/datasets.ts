@@ -8,8 +8,9 @@ import {
   isTileUrlType
 } from './ogc'
 import type { ExternalServiceType } from '../types/map'
-import { fetchFeatures, type RasterInfo } from './api/assets'
+import { fetchFeatures, type ModelInfo, type RasterInfo } from './api/assets'
 import type { LayerItem } from '../types/map'
+import { modelPath } from '../lib/modelLayer'
 import { cogPath } from '../lib/cogUrl'
 
 // Assets saved by users all share one category label.
@@ -285,7 +286,12 @@ export const EMPTY_FEATURE_COLLECTION: GeoJSON.FeatureCollection = {
 
 /** Map any portal asset into a catalog dataset (vector, OGC service, etc.). */
 export function assetToDataset(asset: PortalAsset): GeoDataset | null {
-  return userDatasetFromAsset(asset) ?? ogcAssetFromAsset(asset) ?? rasterAssetFromAsset(asset)
+  return (
+    userDatasetFromAsset(asset) ??
+    ogcAssetFromAsset(asset) ??
+    rasterAssetFromAsset(asset) ??
+    modelFromAsset(asset)
+  )
 }
 
 /** A hosted raster (a Cloud Optimized GeoTIFF) that finished processing. */
@@ -311,6 +317,38 @@ export function rasterAssetFromAsset(asset: PortalAsset): GeoDataset | null {
       min: raster.min,
       max: raster.max
     },
+    defaultStyle: {
+      fillColor: '#0ea5e9',
+      fillOpacity: 1,
+      strokeColor: '#0284c7',
+      strokeWidth: 1,
+      circleColor: '#0ea5e9',
+      circleRadius: 5,
+      circleStrokeColor: '#ffffff',
+      circleStrokeWidth: 1,
+      showLabels: false
+    },
+    fetchData: () => EMPTY_FEATURE_COLLECTION
+  }
+}
+
+/** A hosted 3D model that finished processing. */
+export function modelFromAsset(asset: PortalAsset): GeoDataset | null {
+  const model = (asset.config as { model?: ModelInfo } | undefined)?.model
+  if (asset.type !== 'model' || model?.status !== 'ready' || !model.bounds) return null
+  return {
+    id: 'model-' + asset.id,
+    title: asset.title,
+    description: asset.description,
+    category: CATEGORY_MY_DATASETS,
+    itemType: 'model',
+    geometryType: 'Polygon',
+    tags: [...asset.tags, '3d'],
+    featureCount: 0,
+    assetId: asset.id,
+    url: modelPath(asset.id),
+    bounds: model.bounds,
+    model: { lowest: model.heights?.[0] ?? 0 },
     defaultStyle: {
       fillColor: '#0ea5e9',
       fillOpacity: 1,

@@ -8,16 +8,16 @@ What GeoHub can do, and what a comparable web GIS (ArcGIS Online) has that GeoHu
 
 | Area | Done | Items | |
 |---|---|---|---|
-| Accounts and security | 10 | 14 | 71% |
+| Accounts and security | 11 | 15 | 73% |
 | Catalogue | 7 | 9 | 78% |
-| Data | 9 | 14 | 64% |
+| Data | 10 | 15 | 67% |
 | Data sources and integration | 8 | 12 | 67% |
 | Map Studio | 10 | 14 | 71% |
 | App Builder | 8 | 13 | 62% |
 | GeoHub Field and forms | 9 | 17 | 53% |
 | Analysis and location services | 5 | 8 | 63% |
 | Operation | 5 | 8 | 63% |
-| **Total** | 71 | 109 | 65% |
+| **Total** | 73 | 111 | 66% |
 
 <!-- progress:end -->
 
@@ -76,7 +76,8 @@ Details: [datasets](modules/datasets.md), [relations](modules/relations.md), [fe
 - [ ] File Geodatabase
 - [ ] Many-to-many and multi-level relations
 - [ ] Hillshade, band math and other raster functions
-- [ ] 3D Tiles, BIM (IFC) and LiDAR (COPC)
+- [x] 3D models (3D Tiles), uploaded and shown on maps
+- [ ] BIM (IFC) and LiDAR (COPC)
 
 ## Data sources and integration
 

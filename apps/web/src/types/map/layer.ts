@@ -53,7 +53,7 @@ export interface LayerItem extends LayerItemConfig {
   id: string
   name: string
   description?: string
-  itemType: 'vector' | 'raster' | 'live'
+  itemType: 'vector' | 'raster' | 'live' | 'model'
   sourceType?: 'geojson' | 'vector'
   geometryType: GeometryType
   visible: boolean
@@ -257,7 +257,16 @@ export interface LayerTerrain {
   sun?: number
 }
 
+/** Where a 3D model stands. */
+export interface LayerModel {
+  /** Its lowest point, in metres above the WGS84 ellipsoid; the map puts that on the ground. */
+  lowest: number
+  /** Metres to raise it from there; negative lowers it. */
+  offset?: number
+}
+
 export interface LayerItemConfig {
+  model?: LayerModel
   rasterStyle?: RasterStyle
   extrusion?: LayerExtrusion
   terrain?: LayerTerrain

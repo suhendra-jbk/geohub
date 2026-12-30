@@ -12,6 +12,10 @@ describe('previewKind', () => {
     expect(previewKind({ type: 'raster', config: { raster: { status: 'processing' } } })).toBeNull()
     expect(previewKind({ type: 'raster', config: {} })).toBeNull()
   })
+  it('draws a model once it is processed', () => {
+    expect(previewKind({ type: 'model', config: { model: { status: 'ready' } } })).toBe('model')
+    expect(previewKind({ type: 'model', config: { model: { status: 'error' } } })).toBeNull()
+  })
   it('has none for other assets', () => {
     for (const type of [
       'map',

@@ -5,12 +5,27 @@ import { useEffect, useRef } from 'react'
 import { maplibregl, transformRequest } from '../../lib/maplibre'
 import { BASEMAPS, DEFAULT_BASEMAP } from '../../services/basemaps'
 import { tileUrl, type RasterInfo } from '../../services/api/assets'
-import { rasterAssetFromAsset } from '../../services/datasets'
+import { modelFromAsset, rasterAssetFromAsset } from '../../services/datasets'
 import { previewKind } from '../../lib/assetPreview'
 import { cogSourceUrl, registerCogProtocol } from '../../lib/cog'
+import { syncModels } from '../../lib/modelLayer'
+import type { GeoDataset, LayerItem } from '../../types/map'
 import { useTheme } from '../../theme'
 import type { PortalAsset } from '../../types/portal'
 import 'maplibre-gl/dist/maplibre-gl.css'
+
+const modelPreview = (d: GeoDataset): LayerItem => ({
+  id: d.id,
+  name: d.title,
+  itemType: 'model',
+  geometryType: d.geometryType,
+  visible: true,
+  opacity: 1,
+  style: d.defaultStyle,
+  url: d.url,
+  bounds: d.bounds,
+  model: d.model
+})
 
 export default function AssetPreviewMap({ asset }: { asset: PortalAsset }) {
   const el = useRef<HTMLDivElement>(null)
@@ -21,7 +36,9 @@ export default function AssetPreviewMap({ asset }: { asset: PortalAsset }) {
   ).styleSpec
   const kind = previewKind(asset)
   const cog = kind === 'raster' ? rasterAssetFromAsset(asset)?.url : undefined
+  const model = kind === 'model' ? modelFromAsset(asset) : null
   const extent =
+    model?.bounds ??
     (kind === 'raster' ? (asset.config?.raster as RasterInfo | undefined)?.bounds : null) ??
     asset.extent
 
@@ -34,18 +51,21 @@ export default function AssetPreviewMap({ asset }: { asset: PortalAsset }) {
       center: [106.82, -6.2],
       zoom: 8,
       attributionControl: { compact: true },
-      cooperativeGestures: true
+      cooperativeGestures: true,
+      pitch: model ? 55 : 0
     })
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    map.addControl(new maplibregl.NavigationControl({ showCompass: !!model }), 'top-right')
     if (extent)
       map.fitBounds([extent[0], extent[1], extent[2], extent[3]], {
         padding: 28,
         duration: 0,
-        maxZoom: 16
+        maxZoom: model ? 18 : 16
       })
     map.on('load', () => {
       const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
-      if (cog) {
+      if (model) {
+        syncModels(map, [modelPreview(model)], () => {})
+      } else if (cog) {
         registerCogProtocol()
         map.addSource('asset', { type: 'raster', url: cogSourceUrl(cog), tileSize: 256 })
         map.addLayer({ id: 'asset-raster', type: 'raster', source: 'asset' })

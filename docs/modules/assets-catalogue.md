@@ -8,7 +8,7 @@ One model for all content (maps, datasets, apps, files, services, data sources),
 
 ## How it works
 
-- **`assets`** is one table for every type: `map`, `dataset`, `service`, `tile`, `file`, `app`, `form`, `datasource`, `raster` and `field`.
+- **`assets`** is one table for every type: `map`, `dataset`, `service`, `tile`, `file`, `app`, `form`, `datasource`, `raster`, `field` and `model`.
   - `config` (JSONB, at most 1 MB) holds the type's definition: dataset schema, map configuration, OGC settings, app layout.
   - Other columns: `extent`, `storage_key`, `folder_id`.
   - `search` is a tsvector maintained by a trigger.

@@ -6,6 +6,7 @@ import { AUTO_BASEMAP_ID, BASEMAPS } from '../../services/basemaps'
 import { isHostedLayer } from '../../lib/featureEdits'
 import { createAsset, updateAsset, fetchAsset, fetchFeatures } from '../../services/api'
 import { APP_VERSION } from '../../config/version'
+import { withoutFeatures } from '../../lib/modelLayer'
 import { normalizeLayers } from '../../lib/mapProject'
 import { confirmDialog } from '../../components/dialogs'
 
@@ -69,6 +70,7 @@ const savedLayer = (l: LayerItem) => ({
   rasterStyle: l.rasterStyle,
   extrusion: l.extrusion,
   terrain: l.terrain,
+  model: l.model,
   rasterInfo: l.rasterInfo
 })
 
@@ -122,7 +124,7 @@ export function useMapProject(options: {
         setLayers(normalizeLayers(config.layers))
         // Hydrate referenced hosted datasets (policy-filtered by the API).
         config.layers
-          .filter((l: any) => l?.assetId && !l.data && l.itemType !== 'raster')
+          .filter((l: any) => l?.assetId && !l.data && !withoutFeatures(l))
           .forEach((l: any) => {
             fetchFeatures(l.assetId)
               .then((fc) =>

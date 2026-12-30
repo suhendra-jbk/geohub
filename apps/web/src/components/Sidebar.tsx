@@ -19,6 +19,7 @@ import { useLanguage, tx } from '../i18n'
 import { NumberBox } from './ui/NumberBox'
 import { LayerLegend, LayerSymbol } from './LayerLegend'
 import { filterActive, geometryLabel, layerFeatures } from '../lib/layerView'
+import { withoutFeatures } from '../lib/modelLayer'
 import { useDragSort } from '../lib/useDragSort'
 import type { LayerTab } from './layer-panel/LayerPanel'
 import { AssetTypeIcon, Pager, usePages, type IconType } from './ui'
@@ -45,14 +46,14 @@ interface SidebarProps {
 }
 
 /** What a catalogue entry is, by the asset type it came from. */
-type CatalogKind = 'dataset' | 'raster' | 'service' | 'tile'
-const CATALOG_KINDS: CatalogKind[] = ['dataset', 'raster', 'service', 'tile']
+type CatalogKind = 'dataset' | 'raster' | 'model' | 'service' | 'tile'
+const CATALOG_KINDS: CatalogKind[] = ['dataset', 'raster', 'model', 'service', 'tile']
 
 function catalogKindOf(ds: GeoDataset): CatalogKind {
   if (ds.serviceType === 'WMS' || ds.serviceType === 'WFS') return 'service'
   if (ds.serviceType === 'WMTS' || ds.serviceType === 'XYZ' || ds.serviceType === 'TMS')
     return 'tile'
-  if (ds.itemType === 'raster') return 'raster'
+  if (ds.itemType === 'raster' || ds.itemType === 'model') return ds.itemType
   return 'dataset'
 }
 
@@ -62,6 +63,8 @@ function catalogKindLabel(k: CatalogKind): string {
       return tx('Dataset', 'Dataset')
     case 'raster':
       return 'Raster'
+    case 'model':
+      return tx('Model 3D', '3D model')
     case 'service':
       return tx('Layanan eksternal', 'External service')
     case 'tile':
@@ -82,7 +85,7 @@ interface CardAction {
 
 /** Only layers with features have an attribute table: not rasters or tile services. */
 function supportsTable(layer: LayerItem): boolean {
-  return layer.itemType !== 'raster' && !!layer.data
+  return !withoutFeatures(layer) && !!layer.data
 }
 
 function isEditable(layer: LayerItem): boolean {
@@ -342,7 +345,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 ) : (
                   <div className="layers-list" {...sort.list}>
                     {layers.map((layer, index) => {
-                      const isCog = layer.itemType === 'raster'
+                      const plain = withoutFeatures(layer)
                       const featureCount = layer.data?.features?.length || 0
                       const filtered = filterActive(layer.filter)
                       const shownCount = filtered ? layerFeatures(layer).shown.length : featureCount
@@ -400,8 +403,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 {layer.name}
                               </div>
                               <div className="layer-meta">
-                                <span>{isCog ? 'Raster' : geometryLabel(layer.geometryType)}</span>
-                                {full && !isCog && (
+                                <span>
+                                  {layer.itemType === 'model'
+                                    ? tx('Model 3D', '3D model')
+                                    : plain
+                                      ? 'Raster'
+                                      : geometryLabel(layer.geometryType)}
+                                </span>
+                                {full && !plain && (
                                   <span className="feat-count">
                                     {filtered
                                       ? tx('{a}/{b} fitur', '{a}/{b} features', {

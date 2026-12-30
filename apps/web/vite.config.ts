@@ -33,6 +33,8 @@ const CHUNKS: Record<string, string> = {
   '@geoman-io/maplibre-geoman-free': 'editor',
   echarts: 'echarts',
   'react-grid-layout': 'grid',
+  three: 'three',
+  '3d-tiles-renderer': 'three',
 };
 
 export default defineConfig(({ mode }) => {
@@ -79,6 +81,8 @@ export default defineConfig(({ mode }) => {
           // App shell is precached; API data is never cached by the SW
           // (the field app keeps its own IndexedDB copy, scoped per user).
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+          // 3D models need a connection anyway, so what draws them is not kept on every device.
+          globIgnores: ['**/{three,model3d,draco}*'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallback: '/index.html',
           // /embed/ comes from the server: the cached shell carries headers that forbid framing.

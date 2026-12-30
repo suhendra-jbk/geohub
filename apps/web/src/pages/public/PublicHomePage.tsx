@@ -21,7 +21,7 @@ import {
 import { Loading } from '../../components/ui/Loading'
 
 /** What a visitor can meet: sources of data (`datasource`) stay internal. */
-const TYPES: AssetType[] = ['map', 'app', 'dataset', 'raster', 'service', 'tile', 'file']
+const TYPES: AssetType[] = ['map', 'app', 'dataset', 'raster', 'model', 'service', 'tile', 'file']
 
 /** The page at `/` for someone who is not signed in: the public content, with Sign in at the top right. */
 export function PublicHomePage() {

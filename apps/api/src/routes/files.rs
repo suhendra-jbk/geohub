@@ -117,7 +117,7 @@ pub async fn upload_complete(
         sqlx::query_as("SELECT storage_key, size_bytes FROM assets WHERE id = $1 FOR UPDATE").bind(id).fetch_one(&mut *tx).await?;
     sqlx::query(
         "UPDATE assets SET storage_key = $2, size_bytes = $3, content_type = $4,
-                config = (config - 'raster') || jsonb_build_object('filename', $5::text) WHERE id = $1",
+                config = (config - 'raster' - 'model') || jsonb_build_object('filename', $5::text) WHERE id = $1",
     )
     .bind(id)
     .bind(&b.key)
@@ -126,6 +126,8 @@ pub async fn upload_complete(
     .bind(b.filename.as_deref().unwrap_or("file"))
     .execute(&mut *tx)
     .await?;
+    // The places of the files in the archive of a 3D model go with the old object.
+    sqlx::query("DELETE FROM model_files WHERE asset_id = $1").bind(id).execute(&mut *tx).await?;
     sqlx::query("UPDATE organizations SET storage_used_bytes = GREATEST(storage_used_bytes + $2 - $3, 0) WHERE id = $1")
         .bind(head.org_id)
         .bind(size)

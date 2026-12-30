@@ -8,6 +8,7 @@ export type AssetType =
   | 'form'
   | 'datasource'
   | 'raster'
+  | 'model'
   | 'field'
 export type Access = 'private' | 'org' | 'public'
 export type Permission = 'none' | 'view' | 'edit' | 'manage'

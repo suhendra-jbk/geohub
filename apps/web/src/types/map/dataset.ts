@@ -13,7 +13,7 @@ export interface GeoDataset {
     | 'Energy'
     | 'User'
     | 'dataset saya'
-  itemType: 'vector' | 'raster' | 'live'
+  itemType: 'vector' | 'raster' | 'live' | 'model'
   sourceType?: 'geojson' | 'vector'
   geometryType: GeometryType
   tags: string[]
@@ -31,5 +31,6 @@ export interface GeoDataset {
   /** Extent `[west, south, east, north]` in EPSG:4326, to zoom to. */
   bounds?: [number, number, number, number]
   rasterInfo?: import('./layer').RasterBandInfo
+  model?: import('./layer').LayerModel
   fetchData: () => Promise<GeoJSON.FeatureCollection> | GeoJSON.FeatureCollection
 }

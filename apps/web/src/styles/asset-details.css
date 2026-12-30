@@ -920,3 +920,17 @@ a.ad-layer-title:hover {
   border-top: 1px solid var(--border);
   overflow-x: auto;
 }
+
+/* What a raster or a 3D model holds. */
+.ad-facts-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 20px;
+  margin: 0;
+}
+.ad-facts-list dt {
+  color: var(--text-2);
+}
+.ad-facts-list dd {
+  margin: 0;
+}

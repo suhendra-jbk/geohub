@@ -57,9 +57,9 @@ export function terrainLayer(
 
 /** The same layers without height, for paper and for work in the field. */
 export function flatLayers(layers: LayerItem[]): LayerItem[] {
-  return layers.map((l) =>
-    l.extrusion || l.terrain ? { ...l, extrusion: undefined, terrain: undefined } : l
-  )
+  return layers
+    .filter((l) => l.itemType !== 'model')
+    .map((l) => (l.extrusion || l.terrain ? { ...l, extrusion: undefined, terrain: undefined } : l))
 }
 
 /** North-west: with light from below, valleys look like ridges. */

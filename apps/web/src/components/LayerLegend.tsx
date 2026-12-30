@@ -1,5 +1,7 @@
+import { Box } from 'lucide-react'
 import type { LayerItem } from '../types/map'
 import { legendOf } from '../lib/layerView'
+import { withoutFeatures } from '../lib/modelLayer'
 import { tx } from '../i18n'
 
 /** Swatch matching the layer geometry: square (polygon), line, or circle (point). */
@@ -45,7 +47,7 @@ export function Swatch({ layer, color, size }: { layer: LayerItem; color: string
 }
 
 export function LayerLegend({ layer, compact }: { layer: LayerItem; compact?: boolean }) {
-  if (layer.itemType === 'raster') return null
+  if (withoutFeatures(layer)) return null
   const lg = legendOf(layer)
   const single = !lg.gradient && lg.entries.length === 1 && !lg.title
   if (single && compact) return null
@@ -82,6 +84,12 @@ export function LayerLegend({ layer, compact }: { layer: LayerItem; compact?: bo
 
 /** Symbol shown next to the layer name (first class colour for thematic layers). */
 export function LayerSymbol({ layer }: { layer: LayerItem }) {
+  if (layer.itemType === 'model')
+    return (
+      <span className="lg-swatch lg-model">
+        <Box size={16} strokeWidth={1.75} />
+      </span>
+    )
   if (layer.itemType === 'raster')
     return (
       <span className="lg-swatch">

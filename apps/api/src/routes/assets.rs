@@ -18,7 +18,7 @@ use crate::error::{AppError, Result};
 use crate::routes::{features, forms, relations};
 use crate::state::AppState;
 
-pub const ASSET_TYPES: &[&str] = &["map", "dataset", "service", "tile", "file", "app", "form", "datasource", "raster", "field"];
+pub const ASSET_TYPES: &[&str] = &["map", "dataset", "service", "tile", "file", "app", "form", "datasource", "raster", "field", "model"];
 const MAX_CONFIG_BYTES: usize = 1024 * 1024;
 const FIELD_NOT_PUBLIC: &str = "a field deployment cannot be public: GeoHub Field needs a sign-in";
 const FORM_NOT_PUBLIC: &str = "a form cannot be public: it is filled in with GeoHub Field, which needs a sign-in";
