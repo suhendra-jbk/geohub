@@ -23,7 +23,7 @@ A form is an asset of type `form`: a layer of questions over **one** dataset. An
 
 ### Form Builder (`/apps/form-builder/:id`)
 
-A new form (*Create → Form*) starts blank, from a template (asset inspection, finding report, handover) or from a dataset:
+A new form (*Create → Form*) starts blank, from a dataset, or from a template (asset inspection, finding report, handover):
 
 - **Blank or template:** there is no dataset yet. Publishing for the first time creates it; the dialog shows its name, geometry and fields.
 - **From a dataset:** one question for each field, with its alias, type, description and whether it is required. System fields and keys of relations are left out. If the dataset has related tables, the form is for the main dataset or for one of them. Imported and live datasets are read-only and cannot be chosen.

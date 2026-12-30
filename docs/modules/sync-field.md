@@ -70,6 +70,7 @@ A Field collection (*Koleksi Field* in the Indonesian UI, *deployment* in the co
 ### Collections without a map
 
 - *Send to GeoHub Field* on the page of a published form makes one, or adds the form to one the author can edit. A related table whose key is required brings its parent along. The page of the collection lists its datasets and can take them out.
+- Opening a collection with one form from the list goes straight to that form (`?fill=1`), unless one was not saved. Closing it shows the records.
 - Officers choose a form, fill it in, and see all records of the dataset they may read, newest first, with a search and a mark on what was not sent (`RecordsScreen.tsx`). The server does not send who made a record, so there is no *my records*.
 - A related table can be opened on its own. When its key is required, records are added from the parent.
 - MapLibre is loaded only for a location question or a collection with a map, and GPS is asked for only by its button. A new part that imports `lib/maplibre` or `lib/mapSync` must be loaded lazily from `FieldPage`.

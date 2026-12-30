@@ -21,7 +21,16 @@
   background: var(--accent-soft);
 }
 .fm-start input {
+  accent-color: var(--accent);
   margin-top: 3px;
+}
+.fm-starts > .ds-form {
+  margin-bottom: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--accent);
+}
+.fm-starts > .fm-panel-title {
+  margin: var(--space-3) 0 0;
 }
 .fm-start > span {
   display: grid;
@@ -136,7 +145,7 @@
   /* All of the phone takes a question that is dropped. */
   flex: 1;
   margin: 0;
-  padding: var(--space-5) var(--space-2) var(--space-2);
+  padding: var(--space-10) var(--space-2) var(--space-2);
   list-style: none;
 }
 .fm-item {
@@ -191,7 +200,8 @@
 .fm-tools {
   position: absolute;
   z-index: 2;
-  top: -16px;
+  /* Above the question: its label and marks stay in sight. */
+  bottom: calc(100% + 2px);
   right: var(--space-3);
   display: flex;
   padding: var(--space-0-5);
@@ -369,11 +379,8 @@
   .fm-condition {
     grid-template-columns: minmax(0, 1fr) 44px;
   }
-  .fm-tools {
-    top: -28px;
-  }
   .fm-canvas {
-    padding-top: var(--space-8);
+    padding-top: 56px;
   }
   .ab-stage:has(.fm-phone.editing) {
     padding-top: 68px;

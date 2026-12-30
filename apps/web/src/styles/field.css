@@ -1049,7 +1049,20 @@ a.field-round {
   height: 220px;
   background: var(--bg-subtle);
 }
-.field-place .maplibregl-ctrl-attrib {
+.field-place .maplibregl-ctrl.maplibregl-ctrl-group {
+  background: var(--map-control-bg);
+}
+.field-place .maplibregl-ctrl-group button + button {
+  border-top-color: var(--border);
+}
+[data-theme='dark'] .field-place .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+.field-place .maplibregl-ctrl-top-right button {
+  width: 44px;
+  height: 44px;
+}
+.field-place .maplibregl-ctrl.maplibregl-ctrl-attrib {
   background: var(--map-control-bg);
   color: var(--text-2);
 }

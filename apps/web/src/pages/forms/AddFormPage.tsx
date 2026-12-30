@@ -175,7 +175,6 @@ export function AddFormPage() {
                     tx('Kosong', 'Blank'),
                     tx('Susun sendiri semua pertanyaannya.', 'Write all the questions yourself.')
                   )}
-                  {templates.map((t) => option(t.id, t.name, t.description))}
                   {option(
                     'dataset',
                     tx('Dataset yang sudah ada', 'An existing dataset'),
@@ -184,61 +183,67 @@ export function AddFormPage() {
                       'Questions are made from its fields, and the answers go to that dataset.'
                     )
                   )}
-                </div>
-                {start === 'dataset' && (
-                  <div className="ds-form">
-                    <label>
-                      <span>Dataset *</span>
-                      <select value={chosen} onChange={(e) => setChosen(e.target.value)}>
-                        <option value="">
-                          {datasets
-                            ? tx('— pilih dataset —', '— choose a dataset —')
-                            : tx('Memuat…', 'Loading…')}
-                        </option>
-                        {datasets?.map((a) => {
-                          const no = refused(a)
-                          return (
-                            // A dataset that cannot be used itself can still have tables that can.
-                            <option key={a.id} value={a.id} disabled={!!no && isTable(a)}>
-                              {no ? `${a.title} (${no})` : a.title}
-                            </option>
-                          )
-                        })}
-                      </select>
-                    </label>
-                    {tables.length > 0 && (
+                  {start === 'dataset' && (
+                    <div className="ds-form">
                       <label>
-                        <span>{tx('Yang diisi', 'What is filled in')}</span>
-                        <select value={forId} onChange={(e) => setForId(e.target.value)}>
-                          <option value={chosen}>{tx('Dataset utama', 'The main dataset')}</option>
-                          {tables.map((r) => (
-                            <option key={r.id} value={r.other.id}>
-                              {tx('Tabel terkait: {n}', 'Related table: {n}', { n: r.name })}
-                            </option>
-                          ))}
+                        <span>Dataset *</span>
+                        <select value={chosen} onChange={(e) => setChosen(e.target.value)}>
+                          <option value="">
+                            {datasets
+                              ? tx('— pilih dataset —', '— choose a dataset —')
+                              : tx('Memuat…', 'Loading…')}
+                          </option>
+                          {datasets?.map((a) => {
+                            const no = refused(a)
+                            return (
+                              // A dataset that cannot be used itself can still have tables that can.
+                              <option key={a.id} value={a.id} disabled={!!no && isTable(a)}>
+                                {no ? `${a.title} (${no})` : a.title}
+                              </option>
+                            )
+                          })}
                         </select>
                       </label>
-                    )}
-                    {why && (
-                      <div className="gh-alert err">
-                        {tx('Tidak bisa dipakai: {w}.', 'Cannot be used: {w}.', { w: why })}
-                      </div>
-                    )}
-                    {relation && !why && (
-                      <p className="gh-muted small">
-                        {strictKey
-                          ? tx(
-                              'Formulir ini diisi lewat fitur induknya, karena tabelnya mewajibkan induk.',
-                              'This form is filled in through the parent feature, because the table requires one.'
-                            )
-                          : tx(
-                              'Formulir ini diisi lewat fitur induknya, atau berdiri sendiri tanpa induk.',
-                              'This form is filled in through the parent feature, or on its own without one.'
-                            )}
-                      </p>
-                    )}
-                  </div>
-                )}
+                      {tables.length > 0 && (
+                        <label>
+                          <span>{tx('Yang diisi', 'What is filled in')}</span>
+                          <select value={forId} onChange={(e) => setForId(e.target.value)}>
+                            <option value={chosen}>
+                              {tx('Dataset utama', 'The main dataset')}
+                            </option>
+                            {tables.map((r) => (
+                              <option key={r.id} value={r.other.id}>
+                                {tx('Tabel terkait: {n}', 'Related table: {n}', { n: r.name })}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {why && (
+                        <div className="gh-alert err">
+                          {tx('Tidak bisa dipakai: {w}.', 'Cannot be used: {w}.', { w: why })}
+                        </div>
+                      )}
+                      {relation && !why && (
+                        <p className="gh-muted small">
+                          {strictKey
+                            ? tx(
+                                'Formulir ini diisi lewat fitur induknya, karena tabelnya mewajibkan induk.',
+                                'This form is filled in through the parent feature, because the table requires one.'
+                              )
+                            : tx(
+                                'Formulir ini diisi lewat fitur induknya, atau berdiri sendiri tanpa induk.',
+                                'This form is filled in through the parent feature, or on its own without one.'
+                              )}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <h3 className="fm-panel-title">
+                    {tx('Atau dari templat', 'Or from a template')}
+                  </h3>
+                  {templates.map((t) => option(t.id, t.name, t.description))}
+                </div>
               </>
             ),
             review: (
