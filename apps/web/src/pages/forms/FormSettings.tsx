@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ClipboardList, PanelRightClose } from 'lucide-react'
+import { ClipboardList, PanelRightClose, Smartphone } from 'lucide-react'
 import type { FormInfo } from '../../services/api/forms'
 import type { PortalAsset } from '../../types/portal'
 import type { Problem } from '../../forms/draft'
@@ -16,6 +16,7 @@ export function FormSettings({
   definition,
   problems,
   onSelect,
+  onSend,
   onClose
 }: {
   form: FormInfo
@@ -24,6 +25,8 @@ export function FormSettings({
   definition: Definition
   problems: Problem[]
   onSelect: (id: string) => void
+  /** Offers the published form to officers; not there when it cannot be. */
+  onSend?: () => void
   onClose: () => void
 }) {
   const close = tx('Tutup panel properti', 'Close the properties panel')
@@ -56,6 +59,12 @@ export function FormSettings({
           ]
         ]}
       />
+      {onSend && (
+        <button type="button" className="gh-btn ghost fm-send" onClick={onSend}>
+          <Smartphone size={15} strokeWidth={1.75} />{' '}
+          {tx('Kirim ke GeoHub Field', 'Send to GeoHub Field')}
+        </button>
+      )}
       {problems.length > 0 && (
         <>
           <h3 className="fm-panel-title">
