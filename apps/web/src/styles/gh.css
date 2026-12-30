@@ -333,6 +333,43 @@ textarea {
   padding: 0;
   box-shadow: none;
 }
+/* The number of a slider: the box has the border, for the unit in it. */
+.ui-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  width: 64px;
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  cursor: text;
+}
+.ui-number:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.ui-number > input {
+  flex: 1;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+@media (pointer: coarse) {
+  .ui-number {
+    width: 76px;
+    font-size: var(--input-font);
+  }
+}
 :is(.ep-search, .ab-search-box) input {
   height: 100%;
 }

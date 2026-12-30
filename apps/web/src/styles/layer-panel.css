@@ -406,15 +406,72 @@
   align-items: center;
   gap: var(--space-2-5);
 }
-.lp-range input {
+.lp-range input[type='range'] {
   flex: 1;
   min-width: 0;
   accent-color: var(--accent);
 }
-.lp-range-val {
-  min-width: 46px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+/* ---- the direction of the sunlight */
+.lp-sun {
+  /* A drawing of light on a hill: the same in both themes. */
+  --sun: #f59e0b;
+  --sun-lit: #fde68a;
+  --sun-shade: #57534e;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.lp-sun svg {
+  flex: none;
+  width: 156px;
+  border-radius: 50%;
+  outline: none;
+  cursor: pointer;
+  touch-action: none;
+}
+.lp-sun svg:focus-visible {
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.lp-sun .ring {
+  fill: var(--surface-2);
+  stroke: var(--border-strong);
+  stroke-width: 2;
+}
+.lp-sun .tick {
+  stroke: var(--border-strong);
+  stroke-width: 2;
+}
+.lp-sun text {
+  fill: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.lp-sun .rays {
+  stroke: var(--sun);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.lp-sun .sun {
+  fill: var(--sun);
+  stroke: var(--sun);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  cursor: grab;
+}
+.lp-sun .sun .hit {
+  fill: transparent;
+  stroke: none;
+}
+.lp-sun svg:active,
+.lp-sun svg:active .sun {
+  cursor: grabbing;
+}
+.lp-sun > div {
+  display: grid;
+  gap: var(--space-1-5);
+  justify-items: start;
   font-size: var(--text-sm);
   color: var(--text-2);
 }

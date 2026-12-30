@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react'
+import { movedTo } from '../../lib/useDragSort'
 import { LayerItem, LayerStyle, GeoDataset, DatasetFieldSchema } from '../../types/map'
 
 function inferDataType(v: unknown): DatasetFieldSchema['dataType'] {
@@ -97,19 +98,7 @@ export function useLayers(options: {
   )
 
   const handleMoveLayer = useCallback(
-    (layerId: string, direction: 'up' | 'down') => {
-      setLayers((prev) => {
-        const idx = prev.findIndex((l) => l.id === layerId)
-        if (idx === -1) return prev
-        const targetIdx = direction === 'up' ? idx - 1 : idx + 1
-        if (targetIdx < 0 || targetIdx >= prev.length) return prev
-        const arr = [...prev]
-        const temp = arr[idx]
-        arr[idx] = arr[targetIdx]
-        arr[targetIdx] = temp
-        return arr
-      })
-    },
+    (layerId: string, index: number) => setLayers((prev) => movedTo(prev, layerId, index)),
     [setLayers]
   )
 
