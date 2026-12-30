@@ -4,6 +4,12 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- Map Studio: print a map to PDF or PNG, on A4 or A3, at a fixed scale, with a title, legend, scale bar and north arrow.
+
+### Fixed
+- On a phone, the layer buttons of Map Studio no longer cover its dialogs.
+
 ## [0.20.1] - 2026-12-29
 
 ### Changed

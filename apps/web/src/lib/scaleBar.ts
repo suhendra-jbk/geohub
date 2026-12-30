@@ -4,7 +4,7 @@ export interface ScaleBar {
 }
 
 /** Ground size of a CSS pixel. MapLibre counts zoom in 512 px tiles, not 256 px. */
-const metersPerPixel = (lat: number, zoom: number) =>
+export const metersPerPixel = (lat: number, zoom: number) =>
   (78271.51696 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom)
 
 /**

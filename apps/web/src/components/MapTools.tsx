@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   MapPin,
   Pentagon,
+  Printer,
   Ruler,
   Wrench
 } from 'lucide-react'
@@ -100,6 +101,7 @@ export interface MapToolsProps {
   onSelectBasemap: (id: string) => void
   onSelectBookmark: (bookmark: SpatialBookmark) => void
   onExportScreenshot: () => void
+  onPrint: () => void
   /** Opens the spatial analysis dialog; absent for people who cannot create datasets. */
   onAnalyse?: () => void
   measurementMode: MeasurementMode
@@ -193,6 +195,17 @@ export function MapTools(p: MapToolsProps) {
       active: false,
       run: () => {
         p.onExportScreenshot()
+        setMenu(null)
+      }
+    },
+    {
+      key: 'print',
+      title: tx('Cetak peta', 'Print map'),
+      label: tx('Cetak peta', 'Print map'),
+      icon: <Printer {...I} />,
+      active: false,
+      run: () => {
+        p.onPrint()
         setMenu(null)
       }
     },
