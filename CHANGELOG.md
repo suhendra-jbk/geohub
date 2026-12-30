@@ -9,10 +9,15 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ### Changed
 - Form Builder: after the first publication it offers to send the form to GeoHub Field. The same button is in the form settings.
+- GeoHub Field: a collection with one form opens that form at once. Its records are behind it.
+- Form templates: the date starts with today.
+- *New form*: the templates have a heading of their own, below *Blank* and *An existing dataset*.
 - GeoHub Field: lists of records show dates and yes/no answers the way people write them.
 
 ### Fixed
 - Forms: tapping the small map of a location question while it shows a whole region zooms in first. The pin could land hundreds of metres off.
+- Form Builder: the buttons of the selected question no longer cover its label.
+- Forms: the zoom buttons on the small map of a location question are large enough for a finger. In the dark theme they and the map credits follow the theme; the credits could not be read.
 - GeoHub Field: the message after saving no longer covers the button to fill in the next form.
 - On a phone, the layer buttons of Map Studio no longer cover its dialogs.
 

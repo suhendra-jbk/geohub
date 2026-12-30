@@ -32,6 +32,10 @@ interface Open extends Local {
 
 const collectedAt = (r: CachedFeature) => String(r.feature.properties?._collected_at ?? '')
 const NO_ROWS: CachedFeature[] = []
+const BLANK: Draft = { id: null, geometry: null, props: {} }
+/** Its key may not stay empty, and only the form of the parent knows it. */
+const keyNeeded = (m: DatasetMeta) => m.schema.some((f) => f.relation && f.nullable === false)
+const canAdd = (m: DatasetMeta) => m.canWrite && !keyNeeded(m)
 
 export function RecordsScreen({
   deployment: d,
@@ -51,7 +55,8 @@ export function RecordsScreen({
   const [chosen, setChosen] = useState<string | null>(null)
   const [find, setFind] = useState('')
   const [open, setOpen] = useState<Open | null>(null)
-  const [unsaved, setUnsaved] = useState<SavedForm[]>([])
+  /** Null until they are read. */
+  const [unsaved, setUnsaved] = useState<SavedForm[] | null>(null)
   const forms = useRef(0)
 
   const reload = useCallback(async () => {
@@ -71,7 +76,7 @@ export function RecordsScreen({
     () =>
       savedForms(d.id)
         .then(setUnsaved)
-        .catch(() => {}),
+        .catch(() => setUnsaved((f) => f ?? [])),
     [d.id]
   )
   useEffect(() => {
@@ -113,7 +118,19 @@ export function RecordsScreen({
     openForm(local[dataset], draftOf(row))
   }, [wanted, local, setParams])
 
-  const waiting = local ? unsaved[0] : undefined
+  // Opened to fill in its only form (`?fill=1`, from the list of collections).
+  const fill = params.has('fill')
+  useEffect(() => {
+    if (!fill || !local || !unsaved) return
+    setParams({}, { replace: true })
+    const of = local[ids[0]]
+    // A form that was not saved comes first: it is offered above the list.
+    if (of && !unsaved.length && d.datasets[ids[0]] === 'ready' && canAdd(of.meta))
+      openForm(of, BLANK)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fill, local, unsaved])
+
+  const waiting = local ? unsaved?.[0] : undefined
   const resume = (f: SavedForm) => {
     const of = local?.[f.layerId]
     const parent = f.relation && of?.rows.find((r) => r.id === f.relation!.parentId)
@@ -160,8 +177,7 @@ export function RecordsScreen({
   )
   if (!local) return <Loading />
   const state = d.datasets[id]
-  // Its key may not stay empty, and only the form of the parent knows it.
-  const needsParent = !!here?.meta.schema.some((f) => f.relation && f.nullable === false)
+  const needsParent = !!here && keyNeeded(here.meta)
 
   return (
     <section className="field-list">
@@ -179,8 +195,8 @@ export function RecordsScreen({
             <strong>{tx('Isian belum disimpan', 'Unsaved form')}</strong>
             <small>
               {waiting.title} · {fmtTime(waiting.at)}
-              {unsaved.length > 1 &&
-                ` · ${tx('{n} lainnya', '{n} more', { n: unsaved.length - 1 })}`}
+              {unsaved!.length > 1 &&
+                ` · ${tx('{n} lainnya', '{n} more', { n: unsaved!.length - 1 })}`}
             </small>
           </span>
           <button className="field-btn ghost" onClick={() => void discard(waiting)}>
@@ -227,11 +243,8 @@ export function RecordsScreen({
           </select>
         </label>
       )}
-      {here?.meta.canWrite && !needsParent && (
-        <button
-          className="field-btn field-fill"
-          onClick={() => openForm(here, { id: null, geometry: null, props: {} })}
-        >
+      {here && canAdd(here.meta) && (
+        <button className="field-btn field-fill" onClick={() => openForm(here, BLANK)}>
           <Plus size={18} strokeWidth={1.75} /> {tx('Isi {t}', 'Fill in {t}', { t: nameOf(id) })}
         </button>
       )}
