@@ -2499,6 +2499,70 @@ async fn wfs_output() {
     eprintln!("wfs_output OK");
 }
 
+#[tokio::test]
+async fn rejected_api_keys() {
+    let Some(c) = history_ctx().await else {
+        eprintln!("GEOHUB_E2E_URL not set; skipping");
+        return;
+    };
+    let (admin, worker, run) = (&c.admin, &c.worker, &c.run);
+    let base = std::env::var("GEOHUB_E2E_URL").unwrap();
+    let http = Client::new();
+    // Addresses of its own: the other tests share one, and some send wrong keys too.
+    let ip = |n: u8| {
+        let r = uuid::Uuid::new_v4().into_bytes();
+        format!("10.{}.{}.{n}", r[0], r[1])
+    };
+    let (office, elsewhere) = (ip(1), ip(2));
+    let me = |key: &str, ip: &str| http.get(format!("{base}/api/me")).bearer_auth(key).header("x-forwarded-for", ip).send();
+    let new_key = |name: String| async move {
+        let (s, k) = worker.post("/api/me/api-keys", json!({ "name": name, "read_only": true, "expires_in_days": 1 })).await;
+        assert_eq!(s, StatusCode::OK, "{k}");
+        (uid(&k), k["key"].as_str().unwrap().to_string())
+    };
+    let (_, good) = new_key(format!("good-{run}")).await;
+    let (old_id, old) = new_key(format!("old-{run}")).await;
+
+    // ---- a key in the URL is refused, also a valid one; the token of a session is not
+    for path in ["/api/me", "/ogc/collections", "/ogc/wfs"] {
+        let res = http.get(format!("{base}{path}?access_token={good}&request=GetCapabilities")).send().await.unwrap();
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{path}");
+        assert!(res.text().await.unwrap().contains("Authorization header"), "{path}");
+    }
+    let session = worker.token.as_deref().unwrap();
+    assert_eq!(http.get(format!("{base}/api/me?access_token={session}")).send().await.unwrap().status(), StatusCode::OK);
+    assert_eq!(me(&good, &office).await.unwrap().status(), StatusCode::OK);
+
+    // ---- a revoked key: refused, and one audit entry per address however often it is tried
+    let (s, _) = worker.call(reqwest::Method::DELETE, &format!("/api/me/api-keys/{old_id}"), None).await;
+    assert!(s.is_success());
+    for ip in [&office, &office, &office, &elsewhere] {
+        assert_eq!(me(&old, ip).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    }
+    let (_, profile) = worker.get("/api/me").await;
+    let owner = profile["user"]["id"].as_str().or(profile["id"].as_str()).unwrap().to_string();
+    let (s, log) = admin.get(&format!("/api/organization/audit?action=apikey.rejected&target={owner}")).await;
+    assert_eq!(s, StatusCode::OK, "{log}");
+    let entries = log.as_array().unwrap();
+    assert_eq!(entries.len(), 2, "{log}");
+    assert_eq!((&entries[1]["ip"], &entries[1]["details"]["reason"]), (&json!(office), &json!("revoked")), "{log}");
+    assert_eq!(entries[1]["details"]["key_id"], old_id.as_str());
+    assert!(!log.to_string().contains(&old), "the key itself is not written down");
+
+    // ---- too many wrong keys: this address waits, but a key that works goes through
+    let mut last = StatusCode::OK;
+    for _ in 0..21 {
+        last = me("ghk_wrong", &office).await.unwrap().status();
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(me(&good, &office).await.unwrap().status(), StatusCode::OK, "a colleague behind the same address");
+    assert_eq!(me("ghk_wrong", &elsewhere).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    // On WFS too, where the password of an account counts as a wrong key.
+    let wfs_login = http.get(format!("{base}/ogc/wfs?request=GetCapabilities")).basic_auth("x", Some("password"));
+    assert_eq!(wfs_login.header("x-forwarded-for", &office).send().await.unwrap().status(), StatusCode::TOO_MANY_REQUESTS);
+    eprintln!("rejected_api_keys OK");
+}
+
 // ======================================================================== file import
 
 fn fixture(name: &str) -> Vec<u8> {

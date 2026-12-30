@@ -11,9 +11,10 @@ Decide, in one place, what each caller may see and change. That covers every ass
 - **Identity** (`auth`, `routes::auth`):
   - Argon2id passwords, with lockout after repeated failures;
   - a 15-minute JWT access token, plus a per-device rotating refresh token in an HttpOnly cookie;
-  - personal API keys (`ghk_…`), optionally read-only and expiring; only the hash is stored.
+  - personal API keys (`ghk_…`), optionally read-only and expiring; only the hash is stored. They are read from the `Authorization` header, never from the URL.
   - optional [two-step verification and single sign-on](sso-mfa.md): a TOTP code after the password, or sign-in through an OpenID Connect provider.
 - **Login rate limit**: 10 per minute per IP and per user (`state.rs`, fixed window in `ratelimit.rs`).
+- **Rejected API keys** (`auth::rejected_key`): 20 per minute per IP on every route, counting failures only. Revoked and expired keys leave an audit entry for their owner, `apikey.rejected`.
 - **Roles and privileges**: `viewer` · `member` · `publisher` · `admin` grant default privileges, and admins add or revoke them per user. See SECURITY.md §2.
 - **Asset permissions**:
   - the levels are `none < view < edit < manage`;
@@ -40,7 +41,7 @@ Decide, in one place, what each caller may see and change. That covers every ass
 ## Tests
 
 - `crates/policy` unit tests cover the model.
-- `apps/api/tests/e2e.rs` (`end_to_end`) covers login, refresh and logout; team sharing; row and column policies in REST and in vector tile content; anonymous access; read-only API keys; and the audit log.
+- `apps/api/tests/e2e.rs` (`end_to_end`) covers login, refresh and logout; team sharing; row and column policies in REST and in vector tile content; anonymous access; read-only API keys; and the audit log. `rejected_api_keys` covers keys in the URL, the limit and the audit entry.
 
 ## Code
 

@@ -12,6 +12,10 @@ pub struct Inner {
     pub storage: Option<Storage>,
     pub http: reqwest::Client,
     pub login_limiter: RateLimiter,
+    /// Rejected API keys per IP. Only failures count, so keys that work are never held up.
+    pub key_failures: RateLimiter,
+    /// One audit entry per hour for a revoked or expired key and the IP that keeps trying it.
+    pub key_audit: RateLimiter,
     pub ogc_limiter: RateLimiter,
     /// Read-only OGC API - Features requests, per user (or IP when anonymous).
     pub ogc_api_limiter: RateLimiter,
@@ -47,6 +51,8 @@ impl Inner {
             storage,
             http,
             login_limiter: RateLimiter::new(10, Duration::from_secs(60)),
+            key_failures: RateLimiter::new(20, Duration::from_secs(60)),
+            key_audit: RateLimiter::new(1, Duration::from_secs(3600)),
             ogc_limiter: RateLimiter::new(120, Duration::from_secs(60)),
             ogc_api_limiter: RateLimiter::new(600, Duration::from_secs(60)),
             datasource_limiter: RateLimiter::new(20, Duration::from_secs(60)),

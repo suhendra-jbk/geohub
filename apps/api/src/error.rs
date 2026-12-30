@@ -15,6 +15,9 @@ pub enum AppError {
     BadRequest(String),
     #[error("authentication required")]
     Unauthorized,
+    /// URLs end up in browser histories, logs and shared links; an API key lives too long for that.
+    #[error("send API keys in the Authorization header, not in the URL")]
+    KeyInUrl,
     #[error("invalid username or password")]
     InvalidCredentials,
     #[error("{0}")]
@@ -69,6 +72,7 @@ impl IntoResponse for AppError {
         let (status, code) = match &self {
             AppError::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
+            AppError::KeyInUrl => (StatusCode::UNAUTHORIZED, "key_in_url"),
             AppError::InvalidCredentials => (StatusCode::UNAUTHORIZED, "invalid_credentials"),
             AppError::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
             AppError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
