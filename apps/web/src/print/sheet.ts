@@ -96,6 +96,43 @@ export function scaleOfView(
   return Math.ceil(n / step - 1e-6) * step
 }
 
+export interface LngLat {
+  lng: number
+  lat: number
+}
+
+/** Web Mercator, with the world from 0 to 1 and north at 0. */
+const toWorld = ({ lng, lat }: LngLat) => [
+  lng / 360 + 0.5,
+  0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI)
+]
+const fromWorld = (x: number, y: number): LngLat => ({
+  lng: (x - 0.5) * 360,
+  // As far as the map goes: beyond it there is nothing to print.
+  lat: Math.max(
+    -85,
+    Math.min(85, (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90)
+  )
+})
+const worldSize = (zoom: number) => 512 * Math.pow(2, zoom)
+
+/** The centre after the map was dragged by `x` and `y` CSS pixels, right and down. */
+export function dragged(c: LngLat, x: number, y: number, zoom: number, bearing: number): LngLat {
+  const [cos, sin] = [Math.cos((bearing * Math.PI) / 180), Math.sin((bearing * Math.PI) / 180)]
+  const [wx, wy] = toWorld(c)
+  const size = worldSize(zoom)
+  return fromWorld(wx - (x * cos - y * sin) / size, wy - (x * sin + y * cos) / size)
+}
+
+/** How far a map drawn around `from` has to be dragged to have `to` in its centre. */
+export function dragBetween(from: LngLat, to: LngLat, zoom: number, bearing: number) {
+  const [cos, sin] = [Math.cos((bearing * Math.PI) / 180), Math.sin((bearing * Math.PI) / 180)]
+  const [a, b] = [toWorld(from), toWorld(to)]
+  const size = worldSize(zoom)
+  const [east, south] = [(a[0] - b[0]) * size, (a[1] - b[1]) * size]
+  return { x: east * cos + south * sin, y: south * cos - east * sin }
+}
+
 export interface LegendLine {
   /** `layer` heads the lines below it; `single` is a layer with one symbol. */
   kind: 'layer' | 'single' | 'field' | 'entry' | 'ramp' | 'more'

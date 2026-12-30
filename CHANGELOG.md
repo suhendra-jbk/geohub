@@ -4,7 +4,11 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- Print map: drag the map in the preview, or use the arrow keys, to place it on the sheet.
+
 ### Changed
+- Spatial analysis in Map Studio starts with the dataset of the selected layer, and lists the datasets on the map first.
 - Spatial analysis: a panel shows that the analysis runs and which dataset it makes, the lists of datasets name the geometry, and *Add a statistic* offers one that is not chosen yet.
 
 ### Fixed

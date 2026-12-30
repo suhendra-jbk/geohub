@@ -119,10 +119,16 @@ const toolText = (id: ToolId): ToolText =>
  */
 export function AnalysisForm({
   initialFolder = '',
+  selected = '',
+  onMap = [],
   onAddToMap,
   onClose
 }: {
   initialFolder?: string
+  /** In Map Studio: the dataset of the selected layer, to start with. */
+  selected?: string
+  /** In Map Studio: the datasets on the open map, listed first. */
+  onMap?: string[]
   /** In Map Studio: puts the result on the open map. */
   onAddToMap?: (datasetId: string) => Promise<void>
   onClose: () => void
@@ -130,7 +136,8 @@ export function AnalysisForm({
   const [datasets, setDatasets] = useState<PortalAsset[] | null>(null)
   const [folders, setFolders] = useState<ContentFolder[]>([])
   const [tool, setTool] = useState<ToolId>('buffer')
-  const [main, setMain] = useState('')
+  /** Null until the user chooses one: then it is the dataset of the selected layer. */
+  const [ownMain, setMain] = useState<string | null>(null)
   const [other, setOther] = useState('')
   /** Join: the nearest within a distance instead of what it meets. */
   const [nearest, setNearest] = useState(false)
@@ -166,6 +173,7 @@ export function AnalysisForm({
   const all = useMemo(() => datasets ?? [], [datasets])
   // A dataset that does not say what it holds is offered too; the server looks at its features.
   const polygons = useMemo(() => all.filter((d) => [null, 'polygon'].includes(familyOf(d))), [all])
+  const main = ownMain ?? all.find((d) => d.id === selected)?.id ?? ''
   const titleOf = (id: string) => all.find((d) => d.id === id)?.title ?? ''
   const text = toolText(tool)
   const chosen = all.find((d) => d.id === main)
@@ -318,6 +326,28 @@ export function AnalysisForm({
       </div>
     )
 
+  const option = (d: PortalAsset) => {
+    const family = familyOf(d)
+    return (
+      <option key={d.id} value={d.id}>
+        {d.title}
+        {family && ` (${familyLabel(family).toLowerCase()})`}
+      </option>
+    )
+  }
+  const options = (from: PortalAsset[]) => {
+    const here = from.filter((d) => onMap.includes(d.id))
+    if (!here.length) return from.map(option)
+    const others = from.filter((d) => !onMap.includes(d.id))
+    return (
+      <>
+        <optgroup label={tx('Di peta ini', 'On this map')}>{here.map(option)}</optgroup>
+        {others.length > 0 && (
+          <optgroup label={tx('Dataset lain', 'Other datasets')}>{others.map(option)}</optgroup>
+        )}
+      </>
+    )
+  }
   const pick = (label: string, value: string, set: (v: string) => void, from: PortalAsset[]) => (
     <label>
       <span>{label} *</span>
@@ -325,15 +355,7 @@ export function AnalysisForm({
         <option value="">
           {datasets ? tx('Pilih dataset', 'Choose a dataset') : tx('Memuat…', 'Loading…')}
         </option>
-        {from.map((d) => {
-          const family = familyOf(d)
-          return (
-            <option key={d.id} value={d.id}>
-              {d.title}
-              {family && ` (${familyLabel(family).toLowerCase()})`}
-            </option>
-          )
-        })}
+        {options(from)}
       </select>
     </label>
   )

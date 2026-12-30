@@ -873,7 +873,12 @@ export default function MapStudioApp() {
             title={tx('Analisis spasial', 'Spatial analysis')}
             onClose={() => setAnalysisOpen(false)}
           >
-            <AnalysisForm onAddToMap={addDatasetById} onClose={() => setAnalysisOpen(false)} />
+            <AnalysisForm
+              selected={selectedLayer?.assetId}
+              onMap={layers.flatMap((l) => l.assetId ?? [])}
+              onAddToMap={addDatasetById}
+              onClose={() => setAnalysisOpen(false)}
+            />
           </Modal>
         )}
       </div>

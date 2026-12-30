@@ -94,6 +94,8 @@ export interface SheetContent {
   scale: number
   view: { lat: number; zoom: number; bearing: number }
   picture: HTMLCanvasElement | null
+  /** How far the picture is dragged from its place, in millimetres. */
+  shift?: { x: number; y: number }
   credits: string
   date: Date
 }
@@ -142,10 +144,16 @@ export function drawSheet(canvas: HTMLCanvasElement, c: SheetContent, pxPerMm: n
     text(c.subtitle, s.title.x, s.title.y + 13, s.title.w)
   }
 
-  if (c.picture) g.drawImage(c.picture, s.map.x, s.map.y, s.map.w, s.map.h)
-  else {
-    g.fillStyle = '#f3f4f6'
-    g.fillRect(s.map.x, s.map.y, s.map.w, s.map.h)
+  g.fillStyle = '#f3f4f6'
+  g.fillRect(s.map.x, s.map.y, s.map.w, s.map.h)
+  if (c.picture) {
+    const { x, y } = c.shift ?? { x: 0, y: 0 }
+    g.save()
+    g.beginPath()
+    g.rect(s.map.x, s.map.y, s.map.w, s.map.h)
+    g.clip()
+    g.drawImage(c.picture, s.map.x + x, s.map.y + y, s.map.w, s.map.h)
+    g.restore()
   }
   frame(s.map)
 

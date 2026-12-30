@@ -3,6 +3,8 @@ import { metersPerPixel } from '../lib/scaleBar'
 import { legendLines } from './draw'
 import { jpegToPdf } from './pdf'
 import {
+  dragBetween,
+  dragged,
   flowLegend,
   PX_PER_MM,
   scaleOfView,
@@ -52,6 +54,30 @@ describe('scale on paper', () => {
     expect((map.w / 1000) * n).toBeGreaterThanOrEqual(view.w * ground)
     expect((map.h / 1000) * n).toBeGreaterThanOrEqual(view.h * ground)
     expect(Number(n.toPrecision(2))).toBe(n)
+  })
+})
+
+describe('dragging the map', () => {
+  const c = { lng: 107.15, lat: -6.3 }
+  it('moves the centre the other way, also on a turned map', () => {
+    const right = dragged(c, 100, 0, 15, 0)
+    expect(right.lng).toBeLessThan(c.lng)
+    expect(right.lat).toBeCloseTo(c.lat, 9)
+    expect(dragged(c, 0, 100, 15, 0).lat).toBeGreaterThan(c.lat)
+    // East is up: what is dragged down brings the east into view.
+    const down = dragged(c, 0, 100, 15, 90)
+    expect(down.lng).toBeGreaterThan(c.lng)
+    expect(down.lat).toBeCloseTo(c.lat, 9)
+  })
+  it('covers the ground of the scale', () => {
+    const to = dragged(c, 0, 100, 15, 0)
+    const metres = ((to.lat - c.lat) * Math.PI * 6378137) / 180
+    expect(metres / (100 * metersPerPixel(c.lat, 15))).toBeCloseTo(1, 3)
+  })
+  it('is measured back', () => {
+    const by = dragBetween(c, dragged(c, 30, -70, 14, 25), 14, 25)
+    expect(by.x).toBeCloseTo(30, 5)
+    expect(by.y).toBeCloseTo(-70, 5)
   })
 })
 
