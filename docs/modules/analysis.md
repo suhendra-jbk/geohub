@@ -40,7 +40,7 @@ Since 0.20.0. Computes a new dataset from one or two existing ones.
 ### UI
 
 - *Buat Baru → Dari analisis* (Create → From an analysis) in the Catalogue.
-- *Analisis spasial* (Spatial analysis) among the map tools of Map Studio. It is a dialog, so unsaved changes of the map stay, and *Tambahkan ke peta* (Add to the map) puts the result on it.
+- *Analisis spasial* (Spatial analysis) among the map tools of Map Studio. It starts with the dataset of the selected layer and lists the datasets on the map first. It is a dialog, so unsaved changes of the map stay, and *Tambahkan ke peta* (Add to the map) puts the result on it.
 - While the job runs, the title of its result takes the place of the form. An error brings the form back as it was filled in.
 - The job goes on when the page or dialog is closed; the result appears in the Catalogue. A job that fails after that is not reported.
 - *Ringkasan* (Overview) of the result says how it was made, with links to the sources.

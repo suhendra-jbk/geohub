@@ -1,16 +1,27 @@
 // Print a map: choose the paper, see the sheet, download it as PDF or PNG.
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent
+} from 'react'
 import { getLocale, tx } from '../i18n'
 import type { LayerItem } from '../types/map'
 import { drawSheet, legendLines, type SheetContent } from '../print/draw'
 import { jpegToPdf } from '../print/pdf'
 import { renderMap, type MapPicture } from '../print/render'
 import {
+  dragBetween,
+  dragged,
   PX_PER_MM,
   scaleOfView,
   SCALES,
   sheetLayout,
   zoomForScale,
+  type LngLat,
   type Orientation,
   type Paper
 } from '../print/sheet'
@@ -19,6 +30,15 @@ import './datasource/datasource.css'
 import '../styles/print.css'
 
 const PRINT_DPI = 200
+/** How far an arrow key moves the map on the paper. */
+const STEP_MM = 10
+const ARROWS: Record<string, [number, number]> = {
+  // The view goes where the arrow points, so the map goes the other way.
+  ArrowLeft: [1, 0],
+  ArrowRight: [-1, 0],
+  ArrowUp: [0, 1],
+  ArrowDown: [0, -1]
+}
 
 export interface PrintView {
   lng: number
@@ -77,7 +97,15 @@ export function PrintDialog({
   const [legend, setLegend] = useState(true)
   const [scaleBar, setScaleBar] = useState(true)
   const [north, setNorth] = useState(true)
-  const [picture, setPicture] = useState<MapPicture | null>(null)
+  const [start] = useState<LngLat>(() => ({ lng: view.lng, lat: view.lat }))
+  const [center, setCenter] = useState(start)
+  /** While the map is dragged: by how much, in millimetres of paper. */
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
+  const dragFrom = useRef<{ x: number; y: number } | null>(null)
+  /** The last map drawn, and what for. */
+  const [drawn, setDrawn] = useState<{ map: MapPicture; frame: string; center: LngLat } | null>(
+    null
+  )
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState<'pdf' | 'png' | null>(null)
   const preview = useRef<HTMLCanvasElement>(null)
@@ -100,24 +128,27 @@ export function PrintDialog({
   )
   const fitted = scaleOfView(view, layout.map)
   const scale = scaleChoice === 'view' ? fitted : Number(scaleChoice)
-  const zoom = zoomForScale(scale, view.lat)
+  const zoom = zoomForScale(scale, center.lat)
 
   const request = {
     layers,
     basemapId,
-    center: { lng: view.lng, lat: view.lat },
+    center,
     zoom,
     bearing: view.bearing,
     frame: layout.map
   }
   const { w: frameW, h: frameH } = layout.map
+  const frame = `${frameW} ${frameH} ${scale}`
+  // Another paper or scale needs another map; after a drag the old one stays until the new one is there.
+  const last = drawn?.frame === frame ? drawn : null
+  const picture = last?.center === center ? last.map : null
   useEffect(() => {
     const c = new AbortController()
-    setPicture(null)
     setError(null)
     const timer = window.setTimeout(() => {
       renderMap({ ...request, ratio: 1, signal: c.signal })
-        .then((p) => !c.signal.aborted && setPicture(p))
+        .then((map) => !c.signal.aborted && setDrawn({ map, frame, center }))
         .catch((e) => !c.signal.aborted && setError((e as Error).message))
     }, 250)
     return () => {
@@ -126,7 +157,7 @@ export function PrintDialog({
     }
     // The view and the layers do not change while the dialog is open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameW, frameH, zoom])
+  }, [frame, center])
 
   const sheet = (p: MapPicture | null): SheetContent => ({
     layout,
@@ -136,15 +167,55 @@ export function PrintDialog({
     scaleBar,
     north,
     scale,
-    view: { lat: view.lat, zoom, bearing: view.bearing },
+    view: { lat: center.lat, zoom, bearing: view.bearing },
     picture: p?.canvas ?? null,
     credits: p?.credits ?? '',
     date
   })
-  const shown = useDeferredValue(sheet(picture))
+  const moved = last && dragBetween(last.center, center, zoom, view.bearing)
+  const shown = useDeferredValue({
+    ...sheet(last?.map ?? null),
+    shift: {
+      x: (moved?.x ?? 0) / PX_PER_MM + (drag?.x ?? 0),
+      y: (moved?.y ?? 0) / PX_PER_MM + (drag?.y ?? 0)
+    }
+  })
   useEffect(() => {
     if (preview.current) drawSheet(preview.current, shown, PX_PER_MM)
   })
+
+  const move = (mm: { x: number; y: number }) =>
+    setCenter((c) => dragged(c, mm.x * PX_PER_MM, mm.y * PX_PER_MM, zoom, view.bearing))
+  /** Where the pointer is on the paper, in millimetres. */
+  const onPaper = (e: PointerEvent<HTMLCanvasElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    const mm = layout.w / box.width
+    return { x: (e.clientX - box.left) * mm, y: (e.clientY - box.top) * mm }
+  }
+  const grab = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (saving || !e.isPrimary || e.button !== 0) return
+    const at = onPaper(e)
+    const m = layout.map
+    if (at.x < m.x || at.x > m.x + m.w || at.y < m.y || at.y > m.y + m.h) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragFrom.current = at
+  }
+  const pull = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (!dragFrom.current || !e.isPrimary) return
+    const at = onPaper(e)
+    setDrag({ x: at.x - dragFrom.current.x, y: at.y - dragFrom.current.y })
+  }
+  const drop = () => {
+    if (drag) move(drag)
+    dragFrom.current = null
+    setDrag(null)
+  }
+  const nudge = (e: KeyboardEvent) => {
+    const by = ARROWS[e.key]
+    if (!by || saving) return
+    e.preventDefault()
+    move({ x: by[0] * STEP_MM, y: by[1] * STEP_MM })
+  }
 
   const download = async (format: 'pdf' | 'png') => {
     setSaving(format)
@@ -241,21 +312,46 @@ export function PrintDialog({
         <div className="print-preview" aria-busy={!picture && !error}>
           <canvas
             ref={preview}
-            role="img"
-            aria-label={tx('Pratinjau lembar cetak', 'Preview of the printed sheet')}
+            role="application"
+            tabIndex={0}
+            aria-label={tx(
+              'Pratinjau lembar cetak. Tombol panah menggeser peta.',
+              'Preview of the printed sheet. The arrow keys move the map.'
+            )}
+            className={drag ? 'dragging' : ''}
+            onPointerDown={grab}
+            onPointerMove={pull}
+            onPointerUp={drop}
+            onPointerCancel={() => ((dragFrom.current = null), setDrag(null))}
+            onKeyDown={nudge}
           />
-          <p className="gh-muted small" role="status">
-            {picture
-              ? picture.incomplete
-                ? tx(
-                    'Sebagian peta tidak dapat dimuat, jadi hasilnya mungkin tidak lengkap.',
-                    'Part of the map could not be loaded, so the result may be incomplete.'
-                  )
-                : ''
-              : error
-                ? ''
-                : tx('Memuat pratinjau…', 'Loading preview…')}
-          </p>
+          <div className="print-note">
+            <p className="gh-muted small" role="status">
+              {picture
+                ? picture.incomplete
+                  ? tx(
+                      'Sebagian peta tidak dapat dimuat, jadi hasilnya mungkin tidak lengkap.',
+                      'Part of the map could not be loaded, so the result may be incomplete.'
+                    )
+                  : tx('Geser peta untuk mengatur posisinya.', 'Drag the map to place it.')
+                : error
+                  ? ''
+                  : tx('Memuat pratinjau…', 'Loading preview…')}
+            </p>
+            {center !== start && (
+              <button
+                type="button"
+                className="gh-btn ghost small"
+                disabled={!!saving}
+                onClick={() => {
+                  setCenter(start)
+                  preview.current?.focus()
+                }}
+              >
+                {tx('Posisi awal', 'Reset position')}
+              </button>
+            )}
+          </div>
         </div>
       </div>
       {error && (
