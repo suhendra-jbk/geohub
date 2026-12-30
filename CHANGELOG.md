@@ -12,6 +12,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - Desktop programs that only know a user name and a password can sign in to WFS with an integration key as the password.
 - The page of a dataset has a tab *Integrations* with the URLs for other programs, and how to use each of them.
 - Print map: drag the map in the preview, or use the arrow keys, to place it on the sheet.
+- Catalogue: the assets you select can be shared and deleted together, not only moved to a folder.
 
 ### Changed
 - Map Studio: a layer in the layer panel shows its symbol, name, type and switch, and unfolds for the rest. Layers are put in order by dragging them; the arrow keys on the grip do the same.
@@ -24,6 +25,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - Spatial analysis: a panel shows that the analysis runs and which dataset it makes, the lists of datasets name the geometry, and *Add a statistic* offers one that is not chosen yet.
 
 ### Fixed
+- The hand cursor is only on what can be dragged. Items in the catalogue, and features on the map in Map Studio and GeoHub Field, have the pointer of something to click; measuring in Map Studio has a crosshair.
 - Print map: the symbols in the legend are as transparent as on the map. They were solid.
 - Print map: a layer that goes on in the next column of the legend has its name there again, and layers with one symbol are in bold. Their rows could be read as part of another layer.
 

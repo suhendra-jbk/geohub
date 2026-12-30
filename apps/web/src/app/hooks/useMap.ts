@@ -8,6 +8,7 @@ import { BasemapOption, EditorGeomanTool, LayerItem } from '../../types/map'
 import { getGeoJsonBounds } from '../../services/gisUtils'
 import { fitPadding, NO_INSETS, type Insets } from '../../lib/mapInsets'
 import { queryableLayerIds } from '../../lib/mapSync'
+import { hoverCursor } from '../../lib/mapCursor'
 import { featuresAt } from '../../lib/pick3d'
 import { Snapper } from '../../lib/snapping'
 import { WIDE_QUERY } from '../../lib/breakpoints'
@@ -455,6 +456,25 @@ export function useMap(basemap: BasemapOption) {
       mapInstance.on('pitch', updateCoords)
       mapInstance.on('rotate', updateCoords)
 
+      // The features a click opens.
+      const hitsAt = (point: { x: number; y: number }) => {
+        const ctx = clickContextRef.current
+        const base = ctx.popupLayerIds ?? Object.keys(ctx.layerNamesBySuffixId)
+        const found = new Map<string, { layerId: string; fid: number }>()
+        for (const f of featuresAt(map0, point, queryableLayerIds(map0, base), 5)) {
+          const layerId = f.layer.id.replace(/-(fill|stroke|extrude|circle|line|label|hl)$/, '')
+          const fid = Number(f.properties?.__fid)
+          const key = layerId + ':' + fid
+          if (Number.isInteger(fid) && !found.has(key)) found.set(key, { layerId, fid })
+        }
+        return [...found.values()]
+      }
+      hoverCursor(mapInstance, (point) => {
+        if (clickContextRef.current.measurementMode !== 'none') return 'crosshair'
+        // A tool of the editor sets its own.
+        return !activeToolRef.current && hitsAt(point).length ? 'pointer' : ''
+      })
+
       mapInstance.on('click', (e) => {
         if (!mapInstance) return
         const coords: [number, number] = [e.lngLat.lng, e.lngLat.lat]
@@ -469,28 +489,8 @@ export function useMap(basemap: BasemapOption) {
         }
 
         try {
-          const base = ctx.popupLayerIds ?? Object.keys(ctx.layerNamesBySuffixId)
-          const layerIds = queryableLayerIds(mapInstance, base)
-
-          if (layerIds.length > 0) {
-            const features = featuresAt(mapInstance, e.point, layerIds, 5)
-            const seen = new Set<string>()
-            const hits: InspectedFeature['hits'] = []
-            for (const f of features) {
-              const layerId = f.layer.id.replace(/-(fill|stroke|extrude|circle|line|label|hl)$/, '')
-              const fid = Number(f.properties?.__fid)
-              if (!Number.isInteger(fid)) continue
-              const key = layerId + ':' + fid
-              if (seen.has(key)) continue
-              seen.add(key)
-              hits.push({ layerId, fid, coordinates: coords })
-            }
-            if (hits.length > 0) {
-              ctx.onInspect({ hits, coordinates: coords })
-              return
-            }
-          }
-          ctx.onInspect(null)
+          const hits = hitsAt(e.point).map((h) => ({ ...h, coordinates: coords }))
+          ctx.onInspect(hits.length ? { hits, coordinates: coords } : null)
         } catch (err) {
           console.warn('Feature query notice:', err)
         }

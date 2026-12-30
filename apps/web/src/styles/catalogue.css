@@ -382,6 +382,55 @@
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+.gh-btn.ws-delete:not(:disabled) {
+  color: var(--danger);
+}
+/* Names of assets in a dialog: many scroll, so the buttons stay in view. */
+.ws-names {
+  max-height: 30vh;
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.ds-modal-box.ws-share {
+  width: min(620px, 100%);
+}
+.ws-share > :is(p, .gh-row, .ws-share-list) {
+  margin: 0;
+}
+.ws-share .gh-seg {
+  justify-self: start;
+}
+.ws-share h3 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-base);
+}
+.ws-share .gh-seg {
+  flex-wrap: wrap;
+}
+.ws-share-list {
+  max-height: 30vh;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.ws-share-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.ws-share-list li > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ws-share-list .off strong {
+  text-decoration: line-through;
+}
 .ws-check {
   display: inline-flex;
   align-items: center;
@@ -409,9 +458,6 @@
 .asset-tile.selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent) inset;
-}
-.asset-tile[draggable='true'] {
-  cursor: grab;
 }
 .gh-table tr.selected td {
   background: var(--accent-soft);

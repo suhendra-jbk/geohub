@@ -65,6 +65,80 @@ function describeRule(r: PolicyRule): string {
   return `${who} · ${rows} · ${fields}${r.editable ? tx(' · boleh edit', ' · can edit') : ''}`
 }
 
+/** A share that is being filled in. */
+export interface ShareDraft {
+  type: 'user' | 'team'
+  id: string
+  perm: string
+  /** The last day, or '' for no end. */
+  until: string
+}
+
+export const toShare = (d: ShareDraft) => ({
+  principal_type: d.type,
+  principal_id: d.id,
+  permission: d.perm,
+  expires_at: d.until ? new Date(d.until + 'T23:59:59').toISOString() : null
+})
+
+/** With whom, what they may do, and until when. */
+export function ShareFields({
+  value,
+  onChange,
+  members,
+  teams
+}: {
+  value: ShareDraft
+  onChange: (v: ShareDraft) => void
+  members: OrgMember[]
+  teams: PortalTeam[]
+}) {
+  const options =
+    value.type === 'team'
+      ? teams.map((t) => ({ id: t.id, label: t.name }))
+      : members.map((m) => ({ id: m.id, label: `${m.name} (@${m.username})` }))
+  return (
+    <>
+      <select
+        value={value.type}
+        aria-label={tx('Jenis penerima', 'Kind of recipient')}
+        onChange={(e) => onChange({ ...value, type: e.target.value as ShareDraft['type'], id: '' })}
+      >
+        <option value="team">{tx('Tim', 'Team')}</option>
+        <option value="user">{tx('Pengguna', 'User')}</option>
+      </select>
+      <select
+        value={value.id}
+        aria-label={tx('Penerima', 'Recipient')}
+        onChange={(e) => onChange({ ...value, id: e.target.value })}
+      >
+        <option value="">{tx('— pilih —', '— choose —')}</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <select
+        value={value.perm}
+        aria-label={tx('Izin', 'Permission')}
+        onChange={(e) => onChange({ ...value, perm: e.target.value })}
+      >
+        <option value="view">{tx('Lihat', 'View')}</option>
+        <option value="edit">Edit</option>
+        <option value="manage">{tx('Kelola', 'Manage')}</option>
+      </select>
+      <input
+        type="date"
+        value={value.until}
+        onChange={(e) => onChange({ ...value, until: e.target.value })}
+        title={tx('Kedaluwarsa (opsional)', 'Expires (optional)')}
+        aria-label={tx('Kedaluwarsa (opsional)', 'Expires (optional)')}
+      />
+    </>
+  )
+}
+
 export function SharingPanel(props: {
   asset: PortalAsset
   manage: boolean
@@ -85,10 +159,7 @@ export function SharingPanel(props: {
 }) {
   const { asset, manage } = props
   const sharePages = usePages(props.shares)
-  const [ptype, setPtype] = useState<'user' | 'team'>('team')
-  const [pid, setPid] = useState('')
-  const [perm, setPerm] = useState('view')
-  const [expires, setExpires] = useState('')
+  const [draft, setDraft] = useState<ShareDraft>({ type: 'team', id: '', perm: 'view', until: '' })
 
   if (!manage)
     return (
@@ -99,10 +170,6 @@ export function SharingPanel(props: {
         )}
       </p>
     )
-  const options =
-    ptype === 'team'
-      ? props.teams.map((t) => ({ id: t.id, label: t.name }))
-      : props.members.map((m) => ({ id: m.id, label: `${m.name} (@${m.username})` }))
 
   return (
     <>
@@ -186,43 +253,16 @@ export function SharingPanel(props: {
       <Pager {...sharePages.pager} />
 
       <div className="gh-row">
-        <select
-          value={ptype}
-          onChange={(e) => (setPtype(e.target.value as 'user' | 'team'), setPid(''))}
-        >
-          <option value="team">{tx('Tim', 'Team')}</option>
-          <option value="user">{tx('Pengguna', 'User')}</option>
-        </select>
-        <select value={pid} onChange={(e) => setPid(e.target.value)}>
-          <option value="">{tx('— pilih —', '— choose —')}</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <select value={perm} onChange={(e) => setPerm(e.target.value)}>
-          <option value="view">{tx('Lihat', 'View')}</option>
-          <option value="edit">Edit</option>
-          <option value="manage">{tx('Kelola', 'Manage')}</option>
-        </select>
-        <input
-          type="date"
-          value={expires}
-          onChange={(e) => setExpires(e.target.value)}
-          title={tx('Kedaluwarsa (opsional)', 'Expires (optional)')}
+        <ShareFields
+          value={draft}
+          onChange={setDraft}
+          teams={props.teams}
+          members={props.members}
         />
         <button
           className="gh-btn"
-          disabled={!pid}
-          onClick={() =>
-            props.onShare({
-              principal_type: ptype,
-              principal_id: pid,
-              permission: perm,
-              expires_at: expires ? new Date(expires + 'T23:59:59').toISOString() : null
-            })
-          }
+          disabled={!draft.id}
+          onClick={() => props.onShare(toShare(draft))}
         >
           {tx('Bagikan', 'Share')}
         </button>

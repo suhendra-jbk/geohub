@@ -21,6 +21,7 @@ One model for all content (maps, datasets, apps, files, services, data sources),
 - **Sharing and visibility**: `GET/PUT /api/assets/{id}/shares`, visibility on the asset, and `GET /api/assets/{id}/access` for an access preview. Rules are in [access control](access-control.md).
 - **Folders** (`0002_folders.sql`): single-level personal folders. Each item sits in at most one of its owner's folders; `NULL` means the root. *Buat Baru → Folder baru* (or the button in the folder panel of *Aset saya*) creates one.
   - Items move with *Pilih* (Select), which shows checkboxes, and a dialog, or by dragging onto a folder (`POST /api/assets/move`).
+  - The selected items can also be shared (`ShareManyDialog.tsx`) and deleted. There is no bulk route for these: the web app calls the routes of one asset for each of them, so every change is checked and in the audit log, and one that fails does not stop the others. Related tables follow the sharing when that is checked; they are deleted only when they are selected too.
   - Deleting a folder returns its items to the root.
   - Moving an item and viewing it do not change its "modified" date.
 - **Asset details** (`/catalogue/item/:id`, *Kelola → Detail aset* / Manage → Asset details):

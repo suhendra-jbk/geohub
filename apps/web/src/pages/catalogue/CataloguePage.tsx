@@ -17,6 +17,7 @@ import {
   SquareCheck,
   Star,
   Table2,
+  Trash2,
   Upload,
   Inbox,
   UserRound,
@@ -58,11 +59,14 @@ import {
   MoveDialog,
   type FolderKey
 } from '../../components/catalogue/Folders'
+import { ShareManyDialog } from '../../components/catalogue/ShareManyDialog'
 import { AssetDrawer } from '../../components/catalogue/AssetDrawer'
 import { assetRoute } from '../../lib/assetRoute'
 import { ItemMenu } from '../../components/catalogue/ItemMenu'
 import '../../styles/catalogue.css'
-import { confirmDialog, errorDialog } from '../../components/dialogs'
+import { errMsg } from '../../components/asset/AssetPanels'
+import { alertDialog, confirmDialog, errorDialog } from '../../components/dialogs'
+import { runForAll } from '../../lib/bulk'
 import { Loading } from '../../components/ui/Loading'
 
 type TabId = 'all' | 'mine' | 'shared' | 'favorites'
@@ -91,7 +95,9 @@ export function CataloguePage() {
   const folderKey: FolderKey = tab === 'mine' ? params.get('folder') || 'all' : 'all'
   const [folders, setFolders] = useState<ContentFolder[]>([])
   const [rootCount, setRootCount] = useState(0)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  /** By id, with the assets of other pages too. */
+  const [selected, setSelected] = useState<Map<string, PortalAsset>>(new Map())
+  const [sharing, setSharing] = useState(false)
   const [moveIds, setMoveIds] = useState<string[] | null>(null)
   const [view, setView] = useState<'grid' | 'list'>(
     () => (localStorage.getItem('geohub_ws_view') as 'grid' | 'list') || 'grid'
@@ -105,7 +111,7 @@ export function CataloguePage() {
   const [loading, setLoading] = useState(true)
   const details = (a: PortalAsset) => navigate('/catalogue/item/' + a.id)
   const [createOpen, setCreateOpen] = useState(false)
-  /** Check boxes to move several items at once; off until asked for. */
+  /** Check boxes to move, share or delete several items at once; off until asked for. */
   const [selecting, setSelecting] = useState(false)
   const [addingFolder, setAddingFolder] = useState(false)
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -127,7 +133,7 @@ export function CataloguePage() {
     setAddingFolder(false)
     setSelecting(false)
     setTabState(next)
-    setSelected(new Set())
+    setSelected(new Map())
     const p = new URLSearchParams(params)
     p.delete('folder')
     if (next === 'all') p.delete('tab')
@@ -146,7 +152,7 @@ export function CataloguePage() {
     setParams(p, { replace: true })
   }
   const selectFolder = (k: FolderKey) => {
-    setSelected(new Set())
+    setSelected(new Map())
     const p = new URLSearchParams(params)
     p.set('tab', 'mine')
     if (k === 'all') p.delete('folder')
@@ -315,24 +321,78 @@ export function CataloguePage() {
   const picking = selectable && selecting
   const stopPicking = () => {
     setSelecting(false)
-    setSelected(new Set())
+    setSelected(new Map())
   }
   /** While picking, a click on an item checks it; otherwise it shows its summary. */
-  const pick = (a: PortalAsset) => (picking && mine(a) ? toggleSel(a.id) : setActiveId(a.id))
-  const toggleSel = (id: string) =>
+  const pick = (a: PortalAsset) => (picking && mine(a) ? toggleSel(a) : setActiveId(a.id))
+  const toggleSel = (a: PortalAsset) =>
     setSelected((cur) => {
-      const n = new Set(cur)
-      if (n.has(id)) n.delete(id)
-      else n.add(id)
+      const n = new Map(cur)
+      if (!n.delete(a.id)) n.set(a.id, a)
       return n
     })
   const allSelected = items.length > 0 && items.every((a) => selected.has(a.id))
+
+  const say = (text: string) => {
+    setBusy(text)
+    window.setTimeout(() => setBusy(null), 3500)
+  }
+  /** How many are gone; null when nothing is being deleted. */
+  const [deleting, setDeleting] = useState<number | null>(null)
+  const removeSelected = async () => {
+    const list = [...selected.values()]
+    const n = list.length
+    const ok = await confirmDialog({
+      title: tx('Hapus {n} aset?', 'Delete {n} assets?', { n }),
+      message: (
+        <>
+          <ul className="ws-names">
+            {list.map((a) => (
+              <li key={a.id}>
+                {a.title} <span className="gh-muted">({typeName(a.type)})</span>
+              </li>
+            ))}
+          </ul>
+          {tx(
+            'Tindakan ini tidak dapat dibatalkan. Peta dan aplikasi yang memakai aset ini kehilangan datanya.',
+            'This cannot be undone. Maps and apps that use these assets lose their data.'
+          )}
+        </>
+      ),
+      confirmLabel: tx('Hapus {n} aset', 'Delete {n} assets', { n }),
+      danger: true
+    })
+    if (!ok) return
+    setDeleting(0)
+    const failed = await runForAll(list, (a) => deleteAsset(a.id), setDeleting)
+    setDeleting(null)
+    // What is left can be tried again.
+    if (failed.length) setSelected(new Map(failed.map((f) => [f.item.id, f.item])))
+    else stopPicking()
+    if (failed.length < n)
+      say(tx('{n} aset dihapus.', '{n} assets deleted.', { n: n - failed.length }))
+    await Promise.all([load(), loadFolders()])
+    if (failed.length)
+      void alertDialog({
+        title: tx('{n} aset gagal dihapus', '{n} assets were not deleted', { n: failed.length }),
+        message: (
+          <ul className="ws-names">
+            {failed.map((f) => (
+              <li key={f.item.id}>
+                <strong>{f.item.title}</strong>: {errMsg(f.error)}
+              </li>
+            ))}
+          </ul>
+        ),
+        danger: true
+      })
+  }
 
   const doMove = async (folder: string | null, ids: string[]) => {
     const r = await moveAssets(ids, folder)
     stopPicking()
     const where = folder ? (folderName(folder) ?? '') : tx('Tanpa folder', 'No folder')
-    setBusy(
+    say(
       r.skipped.length
         ? tx(
             '{n} aset dipindahkan ke “{f}”; {s} dilewati (bukan milik Anda).',
@@ -344,7 +404,6 @@ export function CataloguePage() {
             f: where
           })
     )
-    window.setTimeout(() => setBusy(null), 3500)
     await Promise.all([load(), loadFolders()])
   }
   const onDropItems = (folder: string | null, ids: string[]) =>
@@ -393,7 +452,7 @@ export function CataloguePage() {
       ? {
           draggable: true,
           onDragStart: (e: React.DragEvent) => {
-            const ids = selected.has(a.id) ? [...selected] : [a.id]
+            const ids = selected.has(a.id) ? [...selected.keys()] : [a.id]
             e.dataTransfer.setData(DRAG_ITEMS_MIME, JSON.stringify(ids))
             e.dataTransfer.effectAllowed = 'move'
           }
@@ -710,8 +769,8 @@ export function CataloguePage() {
                 className="gh-btn ghost"
                 onClick={() => setSelecting(true)}
                 title={tx(
-                  'Pilih beberapa aset untuk dipindahkan ke folder',
-                  'Select several assets to move them to a folder'
+                  'Pilih beberapa aset untuk dipindahkan, dibagikan, atau dihapus',
+                  'Select several assets to move, share or delete them'
                 )}
               >
                 <SquareCheck size={16} strokeWidth={1.75} /> {tx('Pilih', 'Select')}
@@ -727,10 +786,10 @@ export function CataloguePage() {
                   checked={allSelected}
                   onChange={() =>
                     setSelected((cur) => {
-                      const n = new Set(cur)
+                      const n = new Map(cur)
                       for (const a of items.filter(mine))
                         if (allSelected) n.delete(a.id)
-                        else n.add(a.id)
+                        else n.set(a.id, a)
                       return n
                     })
                   }
@@ -741,12 +800,42 @@ export function CataloguePage() {
                   : tx('Pilih semua di halaman ini', 'Select all on this page')}
               </label>
               {selected.size > 0 && (
-                <button className="gh-btn small" onClick={() => setMoveIds([...selected])}>
-                  <FolderInput size={14} strokeWidth={1.75} />{' '}
-                  {tx('Pindahkan ke folder…', 'Move to folder…')}
-                </button>
+                <>
+                  <button
+                    className="gh-btn ghost small"
+                    disabled={deleting !== null}
+                    onClick={() => setMoveIds([...selected.keys()])}
+                  >
+                    <FolderInput size={14} strokeWidth={1.75} />{' '}
+                    {tx('Pindahkan ke folder…', 'Move to folder…')}
+                  </button>
+                  <button
+                    className="gh-btn ghost small"
+                    disabled={deleting !== null}
+                    onClick={() => setSharing(true)}
+                  >
+                    <Share2 size={14} strokeWidth={1.75} /> {tx('Atur berbagi…', 'Sharing…')}
+                  </button>
+                  <button
+                    className="gh-btn ghost small ws-delete"
+                    disabled={deleting !== null}
+                    onClick={() => void removeSelected()}
+                  >
+                    <Trash2 size={14} strokeWidth={1.75} />{' '}
+                    {deleting === null
+                      ? tx('Hapus…', 'Delete…')
+                      : tx('Menghapus {a} dari {b}…', 'Deleting {a} of {b}…', {
+                          a: deleting,
+                          b: selected.size
+                        })}
+                  </button>
+                </>
               )}
-              <button className="gh-btn ghost small push" onClick={stopPicking}>
+              <button
+                className="gh-btn ghost small push"
+                disabled={deleting !== null}
+                onClick={stopPicking}
+              >
                 {tx('Selesai', 'Done')}
               </button>
             </div>
@@ -790,7 +879,7 @@ export function CataloguePage() {
                         className="ws-tile-check"
                         checked={selected.has(a.id)}
                         onClick={(e) => e.stopPropagation()}
-                        onChange={() => toggleSel(a.id)}
+                        onChange={() => toggleSel(a)}
                         aria-label={tx('Pilih {t}', 'Select {t}', { t: a.title })}
                       />
                     )}
@@ -878,7 +967,7 @@ export function CataloguePage() {
                             <input
                               type="checkbox"
                               checked={selected.has(a.id)}
-                              onChange={() => toggleSel(a.id)}
+                              onChange={() => toggleSel(a)}
                               aria-label={tx('Pilih {t}', 'Select {t}', { t: a.title })}
                             />
                           )}
@@ -944,6 +1033,32 @@ export function CataloguePage() {
         )}
       </div>
 
+      {sharing && (
+        <ShareManyDialog
+          assets={[...selected.values()]}
+          onDone={(failed, skipped) => {
+            if (failed.length) setSelected(new Map(failed.map((a) => [a.id, a])))
+            else {
+              stopPicking()
+              say(
+                tx('Berbagi diperbarui untuk {n} aset.', 'Sharing updated for {n} assets.', {
+                  n: selected.size
+                }) +
+                  (skipped.length
+                    ? ' ' +
+                      tx(
+                        'Tabel terkait yang dilewati (tidak punya akses kelola): {l}.',
+                        'Related tables skipped (no manage access): {l}.',
+                        { l: skipped.join(', ') }
+                      )
+                    : '')
+              )
+            }
+            void load()
+          }}
+          onClose={() => setSharing(false)}
+        />
+      )}
       {moveIds && (
         <MoveDialog
           count={moveIds.length}
