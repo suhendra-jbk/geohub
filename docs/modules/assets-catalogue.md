@@ -24,8 +24,9 @@ One model for all content (maps, datasets, apps, files, services, data sources),
   - Deleting a folder returns its items to the root.
   - Moving an item and viewing it do not change its "modified" date.
 - **Asset details** (`/catalogue/item/:id`, *Kelola → Detail aset* / Manage → Asset details):
-  - *Ringkasan* (Overview): map preview (only for datasets with geometry and processed rasters), description, layer list, metadata and the OGC URL;
+  - *Ringkasan* (Overview): map preview (only for datasets with geometry and processed rasters), description, layer list and metadata;
   - *Data* for datasets and forms: attribute table and fields;
+  - *Integrasi* (Integrations), for datasets with geometry: the [OGC API Features and WFS](ogc-qgis.md) URLs, each with how to use it;
   - *Pengaturan* (Settings): general, sharing, data security (policies), relations, sync conflicts, import, files, actions (delete).
 - **Browsing**: scopes (all, mine, shared, favorites) and asset types are in a sidebar; the type is in the URL (`/catalogue?type=app`). The type filter uses `GET /api/assets?facet=`, the type as shown: `service` includes ArcGIS and REST data sources, `datasource` is databases only. Below 1024px they become tabs and a list. A click selects an item and shows its summary (`AssetDrawer.tsx`): beside the list from 1280px, over it below that. A double click or *Open* opens the item (`lib/assetRoute.ts`).
 - **Add content**: one *Buat Baru* (Create) menu, grouped as Peta & aplikasi (Map Studio, App Builder), Dataset baru (vector dataset, table), Impor file, Raster, Database, Layanan eksternal (ArcGIS REST, OGC WMS/WFS, API), Layanan tile (WMTS, XYZ Tiles, TMS) and Unggah file. Every new-asset page ends with the same card (title, description, folder, access). Database and external-service connections are read-only for now: nothing is copied.

@@ -1,7 +1,8 @@
 // Asset details: one page per content item with an overview (preview,
 // description, layers, metadata), a data view for datasets/forms (attribute
-// table and fields) and settings (general info, sharing, data security, file,
-// delete). Route: /catalogue/item/:id?tab=overview|data|settings
+// table and fields), integrations (URLs for other programs) and settings (general
+// info, sharing, data security, file, delete).
+// Route: /catalogue/item/:id?tab=overview|data|integration|settings
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { AnalysisRecord } from '../../services/api/analysis'
@@ -10,6 +11,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowUpDown,
+  Cable,
   Check,
   Copy,
   Download,
@@ -95,6 +97,7 @@ import { EmbedDialog } from '../../components/EmbedDialog'
 import { FilePanel, PoliciesPanel, SharingPanel, errMsg } from '../../components/asset/AssetPanels'
 import { FieldDeploymentPanel } from '../../components/asset/FieldDeploymentPanel'
 import { FormPanel } from '../../components/asset/FormPanel'
+import { IntegrationPanel } from '../../components/asset/IntegrationPanel'
 import { FieldAccessCheck } from '../../components/asset/FieldAccessCheck'
 import { FeatureHistoryPanel } from '../../components/asset/FeatureHistoryPanel'
 import { ConflictsPanel } from '../../components/asset/ConflictsPanel'
@@ -112,10 +115,12 @@ import '../../styles/asset-details.css'
 
 const AssetPreviewMap = lazy(() => import('../../components/asset/AssetPreviewMap'))
 
-type TabId = 'overview' | 'data' | 'related' | 'source' | 'settings'
+type TabId = 'overview' | 'data' | 'related' | 'source' | 'integration' | 'settings'
 
 const isData = (a: PortalAsset) => a.type === 'dataset'
 const cfg = (a: PortalAsset) => (a.config ?? {}) as Record<string, unknown>
+/** What `/ogc` serves: datasets with geometry. */
+const hasApi = (a: PortalAsset) => isData(a) && cfg(a).kind !== 'table'
 const fmtDate = (iso: string) =>
   iso ? new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 const fmtNum = (n: number) => n.toLocaleString(getLocale())
@@ -186,6 +191,8 @@ export function AssetDetailsPage() {
     if (isData(asset)) list.push({ id: 'data', label: 'Data', icon: Table2 })
     if (relations.some((r) => r.role === 'parent'))
       list.push({ id: 'related', label: tx('Tabel terkait', 'Related tables'), icon: Link2 })
+    if (hasApi(asset))
+      list.push({ id: 'integration', label: tx('Integrasi', 'Integrations'), icon: Cable })
     if (canEdit) list.push({ id: 'settings', label: tx('Pengaturan', 'Settings'), icon: Settings2 })
     return list
   }, [asset, canEdit, relations])
@@ -349,6 +356,7 @@ export function AssetDetailsPage() {
       {tab === 'source' && asset.type === 'datasource' && (
         <DataSourceView asset={asset} onChanged={() => void load()} />
       )}
+      {tab === 'integration' && <IntegrationPanel asset={asset} />}
       {tab === 'settings' && canEdit && (
         <SettingsView
           asset={asset}
@@ -479,27 +487,6 @@ function layersOf(a: PortalAsset): LayerRow[] {
   }))
 }
 
-function CopyableUrl({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <span className="ad-inline">
-      <code>{url}</code>
-      <button
-        className="ui-icon-btn sm"
-        title={tx('Salin URL', 'Copy URL')}
-        onClick={() => {
-          void navigator.clipboard?.writeText(url).then(() => {
-            setCopied(true)
-            window.setTimeout(() => setCopied(false), 1500)
-          })
-        }}
-      >
-        {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
-      </button>
-    </span>
-  )
-}
-
 function Overview({
   asset,
   folderTitle,
@@ -563,18 +550,6 @@ function Overview({
           string,
           ReactNode
         ][])
-      : []),
-    ...(asset.type === 'dataset' && c.kind !== 'table'
-      ? ([
-          [
-            tx('URL OGC API Features', 'OGC API Features URL'),
-            <CopyableUrl key="ogc" url={`${window.location.origin}/ogc/collections/${asset.id}`} />
-          ],
-          [
-            tx('URL WFS', 'WFS URL'),
-            <CopyableUrl key="wfs" url={`${window.location.origin}/ogc/wfs/${asset.id}`} />
-          ]
-        ] as [string, ReactNode][])
       : []),
     [
       tx('Izin Anda', 'Your permission'),

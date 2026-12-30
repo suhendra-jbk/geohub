@@ -72,7 +72,7 @@ The plugin lives in the separate private repository `geohub-qgis` (QGIS 4, Pytho
 ### UI
 
 - *Pengaturan → Keamanan akun* (Settings → Account security) has a *Hubungkan QGIS* (Connect QGIS) block with the portal URL, install steps, and a link to create an API key.
-- A dataset's *Ringkasan* (Overview) shows its OGC collection URL with a copy button.
+- The *Integrasi* (Integrations) tab of a dataset with geometry shows its OGC API Features and WFS URLs with copy buttons, what each is for, how to connect, and whether it needs an API key.
 
 ## Decisions
 
@@ -110,4 +110,4 @@ The plugin lives in the separate private repository `geohub-qgis` (QGIS 4, Pytho
 ## Code
 
 - `apps/api/src/routes/ogc.rs`, `apps/api/src/routes/ogc_features.rs`, `apps/api/src/routes/wfs/`
-- `apps/web/src/components/OgcImportPanel.tsx`, `apps/web/src/pages/catalogue/AddOgcAssetPage.tsx`, `apps/web/src/pages/settings/SecurityPage.tsx`
+- `apps/web/src/components/asset/IntegrationPanel.tsx`, `apps/web/src/components/OgcImportPanel.tsx`, `apps/web/src/pages/catalogue/AddOgcAssetPage.tsx`, `apps/web/src/pages/settings/SecurityPage.tsx`
