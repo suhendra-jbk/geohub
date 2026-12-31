@@ -21,7 +21,7 @@ A model is a layer of Map Studio like any other (`itemType: 'model'`), and appea
 - **Drawing** (`lib/modelLayer.ts`, `lib/model3d.ts`): a MapLibre custom layer with `3d-tiles-renderer` and three.js on the map's own WebGL context, so buildings and terrain hide what is behind them. That code (about 200 KB compressed) is fetched when a map first shows a model.
 - **Height** (*Style → Height*, saved as `model`): the lowest point of the model is put on the ground of the map, which is the lowest [terrain](map-studio.md#buildings-and-terrain-in-3d) under it, or zero. *Raise or lower* moves it from there.
 - **Pictures** (`lib/modelTextures.ts`): converters often leave the pictures of the coarse levels in full. The overview of a WebODM model of 60 ha took 4.5 GB of graphics memory, and most of it never appeared. Each tile's pictures are shrunk to the detail that can be seen before it gives way to a finer one.
-- **Memory**: the tiles of all models together may take 1 GB, or 500 MB where the browser reports less than 8 GB of memory. Tiles beyond that wait.
+- **Memory**: the tiles of all models together may take 1 GB, or 500 MB where the browser reports less than 8 GB of memory. Tiles beyond that wait. MapLibre does not tell a layer that its map is closed, so the layer listens for that itself and gives its tiles back.
 - **Access**: tiles are read through the API client. The session token goes to the files of the model and to no other address. Separate picture files beside a `.gltf` are read without it, so they appear only for public models; `.b3dm` and `.glb` hold their pictures inside.
 - Not in print, which is flat, and not in GeoHub Field.
 

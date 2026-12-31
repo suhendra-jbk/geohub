@@ -16,6 +16,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - Catalogue: the assets you select can be shared and deleted together, not only moved to a folder.
 
 ### Changed
+- Map Studio no longer keeps an unsaved map in the browser. Leaving with unsaved changes asks first, and then they are gone. A new map without layers does not count as unsaved.
 - Map Studio: a layer in the layer panel shows its symbol, name, type and switch, and unfolds for the rest. Layers are put in order by dragging them; the arrow keys on the grip do the same.
 - Map Studio: the number beside a slider can be typed, also for a value between its steps.
 - API: an API key in the URL (`?access_token=ghk_…`) is refused with a 401. Scripts that did this have to send the header `Authorization: Bearer ghk_…`. The web app and the QGIS plugin are not affected.
@@ -26,6 +27,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - Spatial analysis: a panel shows that the analysis runs and which dataset it makes, the lists of datasets name the geometry, and *Add a statistic* offers one that is not chosen yet.
 
 ### Fixed
+- Map Studio: the back and forward buttons of the browser, links in its panels and signing out ask before unsaved changes are lost. Only the menu and closing the tab did.
 - The hand cursor is only on what can be dragged. Items in the catalogue, and features on the map in Map Studio and GeoHub Field, have the pointer of something to click; measuring in Map Studio has a crosshair.
 - Print map: the symbols in the legend are as transparent as on the map. They were solid.
 - Print map: a layer that goes on in the next column of the legend has its name there again, and layers with one symbol are in bold. Their rows could be read as part of another layer.

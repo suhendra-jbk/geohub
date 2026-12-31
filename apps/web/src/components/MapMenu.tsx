@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { useLanguage, tx } from '../i18n'
 import { useAuth } from '../auth'
 import { useTheme } from '../theme'
@@ -32,9 +32,9 @@ const getNavItems = (
 export const MapMenu: React.FC<{
   open: boolean
   onClose: () => void
-  onBeforeNavigate?: () => boolean | Promise<boolean>
-}> = ({ open, onClose, onBeforeNavigate }) => {
-  const navigate = useNavigate()
+  /** Asked before signing out; links are guarded by the page itself. */
+  confirmLeave: () => Promise<boolean>
+}> = ({ open, onClose, confirmLeave }) => {
   const { t } = useLanguage()
   const { user, logout } = useAuth()
   const { theme, setMode } = useTheme()
@@ -62,13 +62,7 @@ export const MapMenu: React.FC<{
               to={item.to}
               end={item.end}
               className={({ isActive }) => `map-nav-link ${isActive ? 'active' : ''}`}
-              onClick={(e) => {
-                onClose()
-                const r = onBeforeNavigate?.()
-                if (r === undefined || r === true) return
-                e.preventDefault()
-                if (r !== false) void r.then((ok) => ok && navigate(item.to))
-              }}
+              onClick={onClose}
               title={item.label}
             >
               <span className="map-nav-icon">{item.icon}</span>
@@ -102,7 +96,11 @@ export const MapMenu: React.FC<{
             </span>
             <span className="map-nav-label">{themeLabel}</span>
           </button>
-          <button className="map-nav-link map-nav-exit" onClick={logout} title={t('nav.logout')}>
+          <button
+            className="map-nav-link map-nav-exit"
+            onClick={() => void confirmLeave().then((ok) => (ok ? logout() : undefined))}
+            title={t('nav.logout')}
+          >
             <span className="map-nav-icon">
               <LogOut {...ICON} />
             </span>
