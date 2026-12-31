@@ -12,7 +12,7 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 - **Lazy loading**: the MapLibre GL engine and the editor (about 590 KB gzip) download only on map routes.
 - **Layer properties** (`components/layer-panel/`), one tab each:
   - *Filter*;
-  - *Style*: single, category, color ramp or size ramp;
+  - *Style*: single, category, color ramp or size ramp, and [clusters or a heat map](#clusters-and-heat-maps) for points;
   - templated *Pop-ups*;
   - *Labels*;
   - *Fields*: alias, format, order;
@@ -50,6 +50,16 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 - Marks on the map: the outline of the target, a ring at the snap (filled for a vertex, open for an edge), and a dot on every point of the shape that is on a snap.
 - The drawing library (Geoman) rounds to 7 decimals and only snaps to the shape it is editing. `Snapper.exact` puts the full coordinates back, and `useMap.ts` replaces the library's snapping, its pointer while a point is dragged, and its missing touch support.
 
+### Clusters and heat maps
+
+*Style → Points close together*, for layers of points (`lib/density.ts`, drawn by `lib/mapSync.ts`). The setting is saved in the map with the layer, as `density`. MapLibre does the grouping in the browser, on the features the filter leaves.
+
+- **Clusters**: a circle in the color of the layer with the number of points in it. The distance to group is in pixels on the screen. A click zooms to where the cluster comes apart; from zoom 17 on every point is on its own.
+- **Heat map**: colors from sparse to dense. A number field can be the weight of a point; empty, zero and negative values do not count. From zoom 15 to 16 it fades into the points, which can be clicked from there on.
+- The heat map is scaled at each zoom so that its densest spot reaches the last color (`heatScale`). So its colors compare places on one map at one zoom, not two maps, and they are no number of points per area.
+- Labels and pop-ups belong to single points. The colors of categories do too: a cluster has the base color of the layer.
+- The Edit panel and GeoHub Field show every point, because there one has to be picked.
+
 ### Printing
 
 *Cetak peta* (Print map) among the map tools makes one sheet, A4 or A3, as PDF or PNG (`src/print/`, `components/PrintDialog.tsx`).
@@ -86,6 +96,7 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 - A printed sheet has one layout and one page. The text in the PDF is part of the image, so it cannot be searched or copied.
 - Tables (datasets without geometry) cannot be layers.
 - No map editing from App Builder.
+- Clusters and heat maps need the features in the browser, so layers drawn from vector tiles do not have them.
 - A building has a flat roof and stands on the ground at its middle, so on a steep slope its uphill side is partly covered. File import drops the Z of a geometry, so heights come from a field.
 - Terrain shows relief, not elevations: the map does not tell the height of a point. The edge of a DEM shows as a step where the ground there is above its lowest point. An area on two sheets, as DEMNAS has them, needs them merged into one raster first.
 - The API sends coordinates with 7 decimals (about 1 cm), so a snap is not more exact than that.
@@ -93,4 +104,4 @@ An editor for maps (`map` assets) similar to ArcGIS Map Viewer: it composes laye
 ## Code
 
 - `apps/web/src/pages/MapStudioRoute.tsx`, `apps/web/src/app/`, `apps/web/src/components/layer-panel/`, `apps/web/src/components/edit-panel/`, `apps/web/src/components/MapControls.tsx`, `apps/web/src/components/MapTools.tsx`, `apps/web/src/components/DeployFieldDialog.tsx`, `apps/web/src/components/PrintDialog.tsx`, `apps/web/src/print/`
-- `apps/web/src/lib/snapping.ts`, `apps/web/src/lib/mapSync.ts`, `apps/web/src/lib/scene3d.ts`, `apps/web/src/lib/pick3d.ts`, `apps/web/src/lib/mapProject.ts`, `apps/web/src/lib/layerView.ts`, `apps/web/src/lib/mapInsets.ts`
+- `apps/web/src/lib/snapping.ts`, `apps/web/src/lib/mapSync.ts`, `apps/web/src/lib/density.ts`, `apps/web/src/lib/scene3d.ts`, `apps/web/src/lib/pick3d.ts`, `apps/web/src/lib/mapProject.ts`, `apps/web/src/lib/layerView.ts`, `apps/web/src/lib/mapInsets.ts`

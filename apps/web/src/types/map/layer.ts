@@ -257,6 +257,18 @@ export interface LayerTerrain {
   sun?: number
 }
 
+/** Points close together, as clusters or as a heat map. */
+export interface LayerDensity {
+  mode: 'cluster' | 'heat'
+  /** Pixels on the screen. */
+  radius?: number
+  /** Heat map: number field with the weight of a point; without one all count the same. */
+  field?: string
+  /** Heat map: colors from sparse to dense. */
+  ramp?: string
+  reverse?: boolean
+}
+
 /** Where a 3D model stands. */
 export interface LayerModel {
   /** Its lowest point, in metres above the WGS84 ellipsoid; the map puts that on the ground. */
@@ -267,6 +279,7 @@ export interface LayerModel {
 
 export interface LayerItemConfig {
   model?: LayerModel
+  density?: LayerDensity
   rasterStyle?: RasterStyle
   extrusion?: LayerExtrusion
   terrain?: LayerTerrain

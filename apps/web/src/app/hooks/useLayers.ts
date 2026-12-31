@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react'
+import { densityOf, POINTS_FROM } from '../../lib/density'
 import { withoutFeatures } from '../../lib/modelLayer'
 import { movedTo } from '../../lib/useDragSort'
 import { LayerItem, LayerStyle, GeoDataset, DatasetFieldSchema } from '../../types/map'
@@ -172,7 +173,10 @@ export function useLayers(options: {
   const handleZoomToFeature = useCallback(
     (feature: GeoJSON.Feature) => {
       const singleFc: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [feature] }
-      fitBounds(singleFc, 120, 15)
+      // Close enough to see a point itself, not the cluster it is in.
+      const near =
+        feature.geometry?.type.includes('Point') && layersRef.current.some((l) => densityOf(l))
+      fitBounds(singleFc, 120, near ? POINTS_FROM.cluster : 15)
     },
     [fitBounds]
   )

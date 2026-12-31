@@ -1,5 +1,5 @@
 // Draws the sheet on a canvas: the same code makes the preview and the file.
-import { legendOf } from '../lib/layerView'
+import { mapLegend } from '../lib/density'
 import { computeScaleBar } from '../lib/scaleBar'
 import type { LayerItem } from '../types/map'
 import { getLocale, tx } from '../i18n'
@@ -31,7 +31,7 @@ interface Mark {
 
 interface Line extends LegendLine {
   symbol?: Mark
-  ramp?: [string, string]
+  ramp?: string[]
 }
 
 function symbolOf(layer: LayerItem, color: string, size?: number): Mark {
@@ -60,7 +60,7 @@ export function legendLines(layers: LayerItem[]): Line[] {
       .flatMap((l): Line[] => {
         if (l.itemType === 'raster')
           return [{ kind: 'single', text: l.name, symbol: { shape: 'raster', color: '' } }]
-        const lg = legendOf(l)
+        const lg = mapLegend(l)
         if (!lg.title && !lg.gradient && lg.entries.length === 1) {
           const [e] = lg.entries
           return [{ kind: 'single', text: l.name, symbol: symbolOf(l, e.color, e.size) }]
@@ -73,7 +73,7 @@ export function legendLines(layers: LayerItem[]): Line[] {
                 {
                   kind: 'ramp' as const,
                   text: `${lg.gradient.min} – ${lg.gradient.max}`,
-                  ramp: [lg.gradient.from, lg.gradient.to] as [string, string]
+                  ramp: lg.gradient.colors
                 }
               ]
             : []),
@@ -247,8 +247,8 @@ export function drawSheet(canvas: HTMLCanvasElement, c: SheetContent, pxPerMm: n
         }
         if (l.ramp) {
           const fill = g.createLinearGradient(lx, 0, lx + 16, 0)
-          fill.addColorStop(0, l.ramp[0])
-          fill.addColorStop(1, l.ramp[1])
+          const colors = l.ramp
+          colors.forEach((c, i) => fill.addColorStop(i / (colors.length - 1), c))
           g.fillStyle = fill
           g.fillRect(lx, mid - 1.3, 16, 2.6)
         }

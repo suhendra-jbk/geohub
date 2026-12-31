@@ -33,6 +33,8 @@ import {
 import { getLocale, tx } from '../../i18n'
 import { isCogLayer } from '../../lib/cogUrl'
 import { FLOOR_HEIGHT, guessExtrusion } from '../../lib/scene3d'
+import { supportsDensity } from '../../lib/density'
+import { DensitySection } from './DensitySection'
 import { ModelStyleTab } from './ModelStyleTab'
 import { RasterStyleTab } from './RasterStyleTab'
 
@@ -695,6 +697,7 @@ export function StyleTab({
           r.type === 'unique' || (r.type === 'graduated' && (r.vary ?? 'color') === 'color')
         }
       />
+      {supportsDensity(layer) && <DensitySection layer={layer} onChange={onChange} />}
       {layer.geometryType.includes('Polygon') && (
         <HeightSection layer={layer} onChange={onChange} />
       )}

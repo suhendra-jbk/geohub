@@ -50,6 +50,7 @@ import { baseColor } from '../../lib/layerView'
 import type { LayerItem } from '../../types/map'
 import { isHostedDataset, useLinkedLayers, useLinkedMap } from '../linkedMap'
 import { layerSourceId } from '../layerSource'
+import { clusterAt, densityOf, openCluster, POINTS_FROM } from '../../lib/density'
 import { LayerLegend } from '../../components/LayerLegend'
 import { BP } from '../../lib/breakpoints'
 
@@ -365,6 +366,12 @@ export function MapWidget({ w }: { w: WidgetConfig }) {
         map,
         linkedRef.current.map((l) => l.id)
       )
+    const clusterHere = (point: { x: number; y: number }) =>
+      clusterAt(
+        map,
+        point,
+        linkedRef.current.map((l) => l.id)
+      )
     const layerIds = () =>
       p.mapId
         ? linkedIds()
@@ -389,6 +396,8 @@ export function MapWidget({ w }: { w: WidgetConfig }) {
         setMeasure([...measureRef.current, ll])
         return
       }
+      const cluster = clusterHere(e.point)
+      if (cluster) return void openCluster(map, cluster)
       const hit = featuresAt(map, e.point, layerIds())[0]
       const next = !hit
         ? null
@@ -401,7 +410,7 @@ export function MapWidget({ w }: { w: WidgetConfig }) {
     const onMove = (e: maplibregl.MapMouseEvent) => setPointer([e.lngLat.lng, e.lngLat.lat])
     const endCursor = hoverCursor(map, (point) => {
       if (pickRef.current || measureRef.current) return 'crosshair'
-      return featuresAt(map, point, layerIds()).length ? 'pointer' : ''
+      return clusterHere(point) || featuresAt(map, point, layerIds()).length ? 'pointer' : ''
     })
     const onEnd = () => {
       if (!primary) return
@@ -493,8 +502,12 @@ export function MapWidget({ w }: { w: WidgetConfig }) {
     const f = selDs.features.find((x) => featureId(x) === sel.id)
     const b = f && featureBBox(f)
     if (!b) return
+    // Close enough to see the point itself, not the cluster it is in.
+    const near = linkedRef.current.some((l) => l.assetId === sel.source && densityOf(l))
+      ? POINTS_FROM.cluster
+      : 15
     if (b[0] === b[2] && b[1] === b[3])
-      map.flyTo({ center: [b[0], b[1]], zoom: Math.max(map.getZoom(), 15), duration: 700 })
+      map.flyTo({ center: [b[0], b[1]], zoom: Math.max(map.getZoom(), near), duration: 700 })
     else map.fitBounds(b, { padding: 60, maxZoom: 17, duration: 700 })
   }, [map, sel, selDs.features])
 

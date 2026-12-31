@@ -920,7 +920,7 @@ export interface Legend {
   title?: string
   entries: LegendEntry[]
   /** continuous colour ramp (CSS gradient) */
-  gradient?: { from: string; to: string; min: string; max: string }
+  gradient?: { colors: string[]; min: string; max: string }
 }
 
 export function baseColor(layer: LayerItem): string {
@@ -953,8 +953,7 @@ export function legendOf(layer: LayerItem): Legend {
         title,
         entries: [],
         gradient: {
-          from: b[0].color,
-          to: b[b.length - 1].color,
+          colors: [b[0].color, b[b.length - 1].color],
           min: b[0].min.toLocaleString(getLocale()),
           max: b[b.length - 1].max.toLocaleString(getLocale())
         }

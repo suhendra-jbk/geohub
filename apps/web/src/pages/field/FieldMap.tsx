@@ -7,6 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { maplibregl, transformRequest } from '../../lib/maplibre'
 import { hoverCursor } from '../../lib/mapCursor'
 import { queryableLayerIds, resetLayerOrder, styleReady, syncLayersToMap } from '../../lib/mapSync'
+import { singlePoints } from '../../lib/density'
 import { flatLayers } from '../../lib/scene3d'
 import { emptyGeometry, ownTargets, type Handle } from '../../lib/geometryEdit'
 import { Snapper } from '../../lib/snapping'
@@ -273,7 +274,11 @@ export function FieldMap({
       const map = mapRef.current
       if (!map || !styleReady(map)) return
       // Flat: a tap has to hit the ground, not a wall in front of it.
-      syncLayersToMap(map, flatLayers(layers), lit ? { layerId: lit, fid: litFid } : null)
+      syncLayersToMap(
+        map,
+        singlePoints(flatLayers(layers)),
+        lit ? { layerId: lit, fid: litFid } : null
+      )
       for (const id of ['field-unsent', 'field-draft', 'field-gps'])
         if (!map.getSource(id))
           map.addSource(id, { type: 'geojson', data: overlay.current[id] ?? EMPTY })
@@ -761,7 +766,7 @@ export function FieldMap({
 
       {sheet?.kind === 'layers' && (
         <LayersSheet
-          layers={layers}
+          layers={singlePoints(layers)}
           state={state}
           canEdit={canEdit}
           onToggle={toggle}
