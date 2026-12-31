@@ -246,7 +246,8 @@ table,
 }
 
 ::selection {
-  background: var(--accent-soft);
+  /* Has to stand out on --surface, also in a small field. */
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
   color: var(--text);
 }
 

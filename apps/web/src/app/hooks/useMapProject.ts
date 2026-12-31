@@ -9,7 +9,6 @@ import { APP_VERSION } from '../../config/version'
 import { withoutFeatures } from '../../lib/modelLayer'
 import { normalizeLayers } from '../../lib/mapProject'
 import { useLeaveGuard } from '../../lib/useLeaveGuard'
-import { confirmDialog } from '../../components/dialogs'
 
 export interface MapCoordsLike {
   lng: number
@@ -197,21 +196,7 @@ export function useMapProject(options: {
     setHasUnsavedChanges(saved === null ? layers.length > 0 : currentSnapshotString() !== saved)
   }, [currentSnapshotString, layers, assetLoading])
 
-  const confirmLeave = useCallback(
-    async () =>
-      !hasUnsavedChanges ||
-      confirmDialog({
-        title: tx('Tinggalkan Map Studio?', 'Leave Map Studio?'),
-        message: tx(
-          'Perubahan yang belum disimpan akan hilang.',
-          'Changes that are not saved will be lost.'
-        ),
-        confirmLabel: tx('Tinggalkan', 'Leave'),
-        danger: true
-      }),
-    [hasUnsavedChanges]
-  )
-  useLeaveGuard(hasUnsavedChanges, confirmLeave)
+  useLeaveGuard(hasUnsavedChanges)
 
   const buildMapConfig = useCallback(
     (title: string, description: string): MapProjectConfig => ({
@@ -326,7 +311,6 @@ export function useMapProject(options: {
     setProjectName,
     setCurrentAssetId,
     applyConfig,
-    confirmLeave,
     handleSaveMap,
     handleSaveAsMap,
     submitSaveMap

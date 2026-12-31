@@ -1,10 +1,17 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 
 /** A number as typed (`1,5` is as good as `1.5`), within the limits; null when it is not one. */
 export function readNumber(text: string, min: number, max: number, digits: number): number | null {
   const t = text.trim().replace(',', '.')
   const n = t ? Number(t) : NaN
   return Number.isFinite(n) ? Number(Math.min(max, Math.max(min, n)).toFixed(digits)) : null
+}
+
+/** What can be typed on the way to a number: digits, one comma or point, and a minus in front. */
+export function typable(text: string, min: number, digits: number): string | null {
+  const t = text.replace(/[^\d.,-]/g, '')
+  const ok = new RegExp(`^${min < 0 ? '-?' : ''}\\d*${digits ? '[.,]?\\d*' : ''}$`)
+  return ok.test(t) ? t : null
 }
 
 /** Decimals that a step needs. */
@@ -40,15 +47,27 @@ export function NumberBox({
   }
   const typed = () => (draft === null ? null : readNumber(draft, min, max, digits))
   return (
-    <span className="ui-number">
+    <span
+      className="ui-number"
+      style={{ '--unit': `${unit?.trim().length ?? 0}ch` } as CSSProperties}
+    >
       <input
         type="text"
         inputMode={min < 0 ? 'text' : digits ? 'decimal' : 'numeric'}
         autoComplete="off"
         aria-label={label}
         value={draft ?? (digits ? value.toFixed(digits) : value)}
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => setDraft(e.target.value)}
+        // Refused before it is there, so the cursor stays in its place.
+        onBeforeInput={(e) => {
+          const { value: text, selectionStart, selectionEnd } = e.currentTarget
+          const added = (e as unknown as { data: string }).data.replace(/[^\d.,-]/g, '')
+          const next = text.slice(0, selectionStart ?? 0) + added + text.slice(selectionEnd ?? 0)
+          if (!added || typable(next, min, digits) === null) e.preventDefault()
+        }}
+        onChange={(e) => {
+          const next = typable(e.target.value, min, digits)
+          if (next !== null) setDraft(next)
+        }}
         onBlur={() => give(typed())}
         onKeyDown={(e) => {
           const by = e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0

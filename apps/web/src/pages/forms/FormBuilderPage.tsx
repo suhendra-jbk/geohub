@@ -20,9 +20,9 @@ import { can, type PortalAsset } from '../../types/portal'
 import { useAuth } from '../../auth'
 import { copyOf, insertAfter, moveTo, newQuestion, problems as problemsOf } from '../../forms/draft'
 import type { Definition, Kind } from '../../forms/model'
+import { leave, useLeaveGuard } from '../../lib/useLeaveGuard'
 import { useHistory } from '../../lib/useHistory'
 import { useMedia } from '../../lib/useMedia'
-import { confirmDialog } from '../../components/dialogs'
 import { errMsg } from '../../components/asset/AssetPanels'
 import { SendToFieldDialog } from '../../components/asset/SendToFieldDialog'
 import { Modal } from '../../components/ui/Modal'
@@ -133,13 +133,7 @@ export function FormBuilderPage() {
     [save]
   )
 
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault()
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  useLeaveGuard(dirty)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (publishing || sending) return
@@ -252,19 +246,6 @@ export function FormBuilderPage() {
             v: form.published.version
           })
         : tx('Versi {v} terbit', 'Version {v} published', { v: form.published.version })
-  const leave = async () => {
-    if (
-      dirty &&
-      !(await confirmDialog({
-        title: tx('Tinggalkan editor?', 'Leave the editor?'),
-        message: tx('Ada perubahan yang belum disimpan.', 'You have unsaved changes.'),
-        confirmLabel: tx('Tinggalkan', 'Leave'),
-        danger: true
-      }))
-    )
-      return
-    navigate(`/catalogue/item/${id}`)
-  }
 
   return (
     <div className="ab-editor-shell fm-shell">
@@ -274,7 +255,7 @@ export function FormBuilderPage() {
             className="ui-icon-btn"
             title={tx('Kembali ke halaman formulir', 'Back to the page of the form')}
             aria-label={tx('Kembali ke halaman formulir', 'Back to the page of the form')}
-            onClick={() => void leave()}
+            onClick={() => void leave(dirty, () => navigate(`/catalogue/item/${id}`))}
           >
             <ArrowLeft size={17} strokeWidth={1.75} />
           </button>

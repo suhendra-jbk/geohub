@@ -5,9 +5,10 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useLeaveGuard } from './useLeaveGuard'
 
-const ask = vi.fn<() => Promise<boolean>>()
+const ask = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
+vi.mock('../components/dialogs', () => ({ confirmDialog: ask }))
 function Studio({ unsaved }: { unsaved: boolean }) {
-  useLeaveGuard(unsaved, ask)
+  useLeaveGuard(unsaved)
   return <Link to="/teams">studio</Link>
 }
 const pages = (unsaved: boolean) => (
@@ -80,4 +81,29 @@ it('does not ask when all is saved', async () => {
   await back()
   expect(ask).not.toHaveBeenCalled()
   expect(window.location.pathname).toBe('/catalogue')
+})
+
+it('keeps the back button from the router, so the page is not opened anew', async () => {
+  ask.mockResolvedValue(false)
+  const heard = vi.fn()
+  window.addEventListener('popstate', heard) // where the router is: after the guard
+  await open(true)
+  await back()
+  await back()
+  window.removeEventListener('popstate', heard)
+  expect(ask).toHaveBeenCalledTimes(2)
+  expect(heard).not.toHaveBeenCalled()
+})
+
+it('leaves when that is confirmed, also when "unsaved" changed while it asked', async () => {
+  let answer = (_: boolean) => {}
+  ask.mockImplementation(() => new Promise((r) => (answer = r)))
+  await open(true)
+  await back()
+  await act(async () => root.render(pages(false)))
+  await act(async () => root.render(pages(true)))
+  await act(async () => answer(true))
+  await settle()
+  expect(ask).toHaveBeenCalledTimes(1)
+  expect([el.textContent, window.location.pathname]).toEqual(['catalogue', '/catalogue'])
 })
