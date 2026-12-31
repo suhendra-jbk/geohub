@@ -117,6 +117,9 @@ export class ModelLayer implements maplibregl.CustomLayerInterface {
 
   onAdd(map: maplibregl.Map, gl: WebGLRenderingContext | WebGL2RenderingContext): void {
     this.map = map
+    // MapLibre does not remove the layers of a map that is closed. Tiles share one cache, so what
+    // a closed map leaves there would keep the next map from loading its own.
+    map.once('remove', this.release)
     this.renderer = rendererOf(map, gl as WebGL2RenderingContext)
     const origin = new URL(BASE || '/', window.location.href).origin
     const tiles = new TilesRenderer(origin + this.url)
@@ -183,10 +186,13 @@ export class ModelLayer implements maplibregl.CustomLayerInterface {
   }
 
   onRemove(): void {
+    this.map?.off('remove', this.release)
     this.tiles?.dispose()
     this.tiles = undefined
     this.map = undefined
   }
+
+  private readonly release = () => this.onRemove()
 
   render(_gl: unknown, args: maplibregl.CustomRenderMethodInput): void {
     const { map, renderer, tiles, view } = this

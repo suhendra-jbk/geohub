@@ -8,9 +8,8 @@ import { createAsset, updateAsset, fetchAsset, fetchFeatures } from '../../servi
 import { APP_VERSION } from '../../config/version'
 import { withoutFeatures } from '../../lib/modelLayer'
 import { normalizeLayers } from '../../lib/mapProject'
+import { useLeaveGuard } from '../../lib/useLeaveGuard'
 import { confirmDialog } from '../../components/dialogs'
-
-export const AUTOSAVE_KEY = 'mapStudio_autosave_v1'
 
 export interface MapCoordsLike {
   lng: number
@@ -105,10 +104,11 @@ export function useMapProject(options: {
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   const saveModeRef = useRef<'save' | 'saveAs'>('save')
-  const baselineSnapshotRef = useRef<string>('')
+  /** The map as last saved; null for a map that never was. */
+  const baselineSnapshotRef = useRef<string | null>(null)
 
   const applyConfig = useCallback(
-    (config: any, title?: string, markClean = true) => {
+    (config: any, title?: string) => {
       if (!config) return
       if (config.basemapId) {
         const id = config.basemapId
@@ -150,78 +150,35 @@ export function useMapProject(options: {
           })
       }
       setProjectName(title || config.title || '')
-      if (markClean) {
-        setSavedView(viewOf(config))
-        baselineSnapshotRef.current = JSON.stringify({
-          basemapId: config.basemapId,
-          view: Array.isArray(config.center)
-            ? viewKey(config.center[0], config.center[1], config.zoom, config.pitch, config.bearing)
-            : null,
-          layers: Array.isArray(config.layers) ? normalizeLayers(config.layers).map(savedLayer) : []
-        })
-        setHasUnsavedChanges(false)
-      }
+      setSavedView(viewOf(config))
+      baselineSnapshotRef.current = JSON.stringify({
+        basemapId: config.basemapId,
+        view: Array.isArray(config.center)
+          ? viewKey(config.center[0], config.center[1], config.zoom, config.pitch, config.bearing)
+          : null,
+        layers: Array.isArray(config.layers) ? normalizeLayers(config.layers).map(savedLayer) : []
+      })
+      setHasUnsavedChanges(false)
     },
     [setBasemapId, setView, setLayers]
   )
 
-  // Load asset from ?asset=<id> or auto-restore from localStorage on mount
+  // Open the map of `?asset=<id>`.
   useEffect(() => {
     const assetId = searchParams.get('asset')
-    if (assetId) {
-      setAssetLoading(true)
-      fetchAsset(assetId)
-        .then((asset) => {
-          const cfg = asset.config as any
-          setCurrentAssetId(asset.id)
-          applyConfig(cfg, asset.title)
-          setHasUnsavedChanges(false)
-        })
-        .catch(() => {})
-        .finally(() => setAssetLoading(false))
-    } else {
-      try {
-        const raw = localStorage.getItem(AUTOSAVE_KEY)
-        if (raw) {
-          const saved = JSON.parse(raw)
-          if (saved && saved.config) {
-            applyConfig(saved.config, saved.projectName, false)
-            setCurrentAssetId(saved.assetId || null)
-            setHasUnsavedChanges(true)
-            // The restored view is the unsaved one; home is the view of the saved map.
-            if (saved.assetId)
-              fetchAsset(saved.assetId)
-                .then((a) => setSavedView(viewOf(a.config as Partial<MapProjectConfig>)))
-                .catch(() => {})
-          }
-        }
-      } catch {}
-    }
+    if (!assetId) return
+    setAssetLoading(true)
+    fetchAsset(assetId)
+      .then((asset) => {
+        setCurrentAssetId(asset.id)
+        applyConfig(asset.config, asset.title)
+      })
+      .catch(() => {})
+      .finally(() => setAssetLoading(false))
   }, [searchParams, applyConfig])
 
-  // Debounced autosave to localStorage
-  useEffect(() => {
-    if (assetLoading) return
-    const { lng, lat, zoom, pitch, bearing } = mapCoords
-    const snapshot = {
-      projectName,
-      assetId: currentAssetId,
-      config: {
-        basemapId,
-        center: [lng, lat],
-        zoom,
-        pitch,
-        bearing,
-        layers
-      }
-    }
-    const t = setTimeout(() => {
-      try {
-        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(snapshot))
-      } catch {}
-    }, 400)
-    return () => clearTimeout(t)
-  }, [layers, mapCoords, basemapId, projectName, currentAssetId, assetLoading])
+  // Earlier versions kept the open map in the browser, also after signing out.
+  useEffect(() => localStorage.removeItem('mapStudio_autosave_v1'), [])
 
   const currentSnapshotString = useCallback((): string => {
     const { lng, lat, zoom, pitch, bearing } = mapCoords
@@ -235,29 +192,26 @@ export function useMapProject(options: {
   // Recompute dirty state whenever the map document changes
   useEffect(() => {
     if (assetLoading) return
-    setHasUnsavedChanges(currentSnapshotString() !== baselineSnapshotRef.current)
-  }, [currentSnapshotString, assetLoading])
+    const saved = baselineSnapshotRef.current
+    // Looking around on an empty new map leaves nothing to save.
+    setHasUnsavedChanges(saved === null ? layers.length > 0 : currentSnapshotString() !== saved)
+  }, [currentSnapshotString, layers, assetLoading])
 
-  useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges) {
-        e.preventDefault()
-        e.returnValue = ''
-      }
-    }
-    window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [hasUnsavedChanges])
-
-  const handleBeforeNavigate = useCallback((): boolean | Promise<boolean> => {
-    if (!hasUnsavedChanges) return true
-    return confirmDialog({
-      title: tx('Tinggalkan Map Studio?', 'Leave Map Studio?'),
-      message: tx('Ada perubahan yang belum disimpan.', 'You have unsaved changes.'),
-      confirmLabel: tx('Tinggalkan', 'Leave'),
-      danger: true
-    })
-  }, [hasUnsavedChanges])
+  const confirmLeave = useCallback(
+    async () =>
+      !hasUnsavedChanges ||
+      confirmDialog({
+        title: tx('Tinggalkan Map Studio?', 'Leave Map Studio?'),
+        message: tx(
+          'Perubahan yang belum disimpan akan hilang.',
+          'Changes that are not saved will be lost.'
+        ),
+        confirmLabel: tx('Tinggalkan', 'Leave'),
+        danger: true
+      }),
+    [hasUnsavedChanges]
+  )
+  useLeaveGuard(hasUnsavedChanges, confirmLeave)
 
   const buildMapConfig = useCallback(
     (title: string, description: string): MapProjectConfig => ({
@@ -333,9 +287,6 @@ export function useMapProject(options: {
       baselineSnapshotRef.current = currentSnapshotString()
       setSavedView(viewOf(config))
       setHasUnsavedChanges(false)
-      try {
-        localStorage.removeItem(AUTOSAVE_KEY)
-      } catch {}
       setSaveMsg({
         ok: true,
         text:
@@ -375,7 +326,7 @@ export function useMapProject(options: {
     setProjectName,
     setCurrentAssetId,
     applyConfig,
-    handleBeforeNavigate,
+    confirmLeave,
     handleSaveMap,
     handleSaveAsMap,
     submitSaveMap
