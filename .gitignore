@@ -9,3 +9,5 @@ dist/
 /.certs/
 __pycache__/
 .pytest_cache/
+/backups/
+/geohub-root-ca.crt
