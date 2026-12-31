@@ -45,7 +45,7 @@ Staging and production use the same two compose files and differ only in their e
 
 | | Staging | Production |
 |---|---|---|
-| `SITE_ADDRESS` / `S3_SITE_ADDRESS` | `geohub.test` / `s3.geohub.test` | your domain / `s3.` + your domain |
+| `SITE_ADDRESS` / `S3_SITE_ADDRESS` | `geohub.test` / `s3.geohub.test` | your domain / `storage.` + your domain |
 | `PROXY_TLS` | `internal` (Caddy's own CA) | an email address: Let's Encrypt, automatic |
 | `GEOHUB_EMBED_ORIGINS` | empty: any site may [embed](modules/embed.md) public maps and apps | the sites that may, separated by spaces, or `'none'` |
 | Images | pulled, or built with `GEOHUB_PULL_POLICY=build` | pulled, pinned `APP_VERSION` |
@@ -56,7 +56,7 @@ Staging and production use the same two compose files and differ only in their e
 
 ## The deployment script
 
-On a Linux server (tested on Ubuntu 24.04), `deploy/geohub.sh` does what the sections below describe by hand. Its questions are in Indonesian. Without a command it shows a menu.
+On a Linux server (tested on Ubuntu 24.04), `deploy/geohub.sh` does what the sections below describe by hand. Without a command it shows a menu.
 
 ```sh
 git clone https://github.com/suhendra-jbk/geohub.git /opt/geohub && cd /opt/geohub
@@ -72,7 +72,7 @@ sudo ./deploy/geohub.sh
 | `restore [folder]` | Replaces all data with a backup and runs the version of that backup. On a new server without `.env` it takes the settings from the backup too. |
 
 - **Running it again is safe.** `install` keeps an existing `.env` and goes on where it stopped. It stops when there is a database but no `.env`, because new secrets would not open the old data.
-- **Backups hold every secret.** Only their owner can read them. Copy them off the host, and delete old ones yourself: the script never does.
+- **Backups hold every secret.** Only their owner can read them. `restore` compares them with their checksums before it changes anything. Copy them off the host, and delete old ones yourself: the script never does.
 - **Unattended:** `--yes` takes the default of every question, for example `backup --yes` in cron. `install --yes` takes its answers from environment variables, which the head of the script lists. `GEOHUB_BACKUP_DIR` sets another folder for backups.
 - **The compose files follow the version.** The script checks out the tag of the version it runs, so do not edit tracked files on the server. Settings belong in `.env`.
 

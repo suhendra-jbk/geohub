@@ -5,7 +5,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
-- `deploy/geohub.sh`, a script with questions (in Indonesian) for a Linux server: it installs GeoHub with HTTPS and random secrets, updates it after a backup and goes back when the update fails, checks the server, and makes and restores backups.
+- `deploy/geohub.sh`, a script with questions for a Linux server: it installs GeoHub with HTTPS and random secrets, updates it after a backup and goes back when the update fails, checks the server, and makes and restores backups.
 
 ## [0.22.0] - 2026-12-31
 
