@@ -66,7 +66,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 ```
 
-`docker-compose.prod.yml` needs Docker Compose 2.24 or newer. It replaces the two built images with the released ones and refuses to start when `APP_VERSION`, `SITE_ADDRESS`, `S3_SITE_ADDRESS` or `PROXY_TLS` is empty. Set `GEOHUB_REGISTRY` in `.env` to pull from a mirror instead of `ghcr.io/<owner>`. On a machine where no release has published images yet (a local staging), set `GEOHUB_PULL_POLICY=build` and run `up -d --build`.
+`docker-compose.prod.yml` needs Docker Compose 2.24 or newer. It replaces the two built images with the released ones and refuses to start when `APP_VERSION`, `SITE_ADDRESS`, `S3_SITE_ADDRESS` or `PROXY_TLS` is empty. Set `GEOHUB_REGISTRY` in `.env` to pull from a mirror instead of `ghcr.io/suhendra-jbk`, or from `ghcr.io/suhendra0812`, where 0.21.0 and older are. On a machine where no release has published images yet (a local staging), set `GEOHUB_PULL_POLICY=build` and run `up -d --build`.
 
 ## Updating
 

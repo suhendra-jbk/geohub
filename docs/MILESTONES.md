@@ -25,6 +25,7 @@ Each milestone is a minor version (see [VERSIONING.md](VERSIONING.md)). What cha
 | 0.19.0 | 2026-12-29 | Form Builder & Field collections | [forms](modules/forms.md), [sync & Field](modules/sync-field.md) | #76, #77, #78, #79, #80 |
 | 0.20.0 | 2026-12-29 | Spatial analysis | [spatial analysis](modules/analysis.md) | #82, #83, #84 |
 | 0.21.0 | 2026-12-30 | Map printing & embedding | [Map Studio](modules/map-studio.md), [embedding](modules/embed.md), [public home](modules/public-home.md) | #88, #89, #90, #92 |
+| 0.22.0 | 2026-12-31 | 3D maps, WFS & integration keys | [Map Studio](modules/map-studio.md), [3D models](modules/models.md), [OGC & QGIS](modules/ogc-qgis.md) | #91, #94, #96, #97, #98, #99, #100, #101, #102, #103, #104, #105, #106 |
 
 ## Before 0.1.0
 
@@ -181,6 +182,15 @@ GeoHub started as `geohub-cms`: separate backend and frontend repositories, from
 - The public page of a map shows the map.
 - Forms and GeoHub Field: a form can be sent to Field right after it is published, and lists show dates and yes/no answers in plain words.
 - **Database**: no migration.
+
+## 0.22.0 — 3D maps, WFS & integration keys
+
+- 3D in Map Studio: buildings from polygons, terrain from a DEM, and models uploaded as 3D Tiles.
+- Points close together as clusters or as a heat map.
+- WFS 2.0 output for programs that cannot read OGC API Features, and API keys that only read chosen datasets.
+- Map Studio, App Builder and Form Builder ask before unsaved changes are lost.
+- The released images moved to `ghcr.io/suhendra-jbk`.
+- **Database**: migration 0019 adds the scope and the datasets of API keys, and 0020 adds 3D models. Neither changes existing data. An API of 0.21.0 does not start on them, so going back needs the database backup.
 
 ## Next
 
