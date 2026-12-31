@@ -22,6 +22,12 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck --exclude=SC2015 deploy/*.sh scripts/*.sh
+
   rust:
     runs-on: ubuntu-latest
     steps:

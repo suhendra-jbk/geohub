@@ -45,7 +45,7 @@ Staging and production use the same two compose files and differ only in their e
 
 | | Staging | Production |
 |---|---|---|
-| `SITE_ADDRESS` / `S3_SITE_ADDRESS` | `geohub.test` / `s3.geohub.test` | your domain / `s3.` + your domain |
+| `SITE_ADDRESS` / `S3_SITE_ADDRESS` | `geohub.test` / `s3.geohub.test` | your domain / `storage.` + your domain |
 | `PROXY_TLS` | `internal` (Caddy's own CA) | an email address: Let's Encrypt, automatic |
 | `GEOHUB_EMBED_ORIGINS` | empty: any site may [embed](modules/embed.md) public maps and apps | the sites that may, separated by spaces, or `'none'` |
 | Images | pulled, or built with `GEOHUB_PULL_POLICY=build` | pulled, pinned `APP_VERSION` |
@@ -54,7 +54,29 @@ Staging and production use the same two compose files and differ only in their e
 
 **Production.** Point DNS for both names at the host, open 80 and 443, set `PROXY_TLS` to a contact email, and Caddy obtains and renews the certificates. There is nothing to run for renewal.
 
-## First install
+## The deployment script
+
+On a Linux server (tested on Ubuntu 24.04), `deploy/geohub.sh` does what the sections below describe by hand. Without a command it shows a menu.
+
+```sh
+git clone https://github.com/suhendra-jbk/geohub.git /opt/geohub && cd /opt/geohub
+sudo ./deploy/geohub.sh
+```
+
+| Command | What it does |
+|---|---|
+| `install [X.Y.Z]` | Checks memory, disk, Docker and ports, and offers to install Docker. Asks for the two hostnames, the certificate, the organization and the admin. Writes `.env` with random secrets, starts the newest release and waits until HTTPS answers. Shows the admin password once and removes it from `.env`. |
+| `update [X.Y.Z]` | Shows the changes, pulls the images, makes a backup and starts the new version. When it does not come up, offers the old version with the data from the backup. |
+| `check` | Looks at the server, the containers, both hostnames and the age of the last backup. Changes nothing. The exit code is 1 when something is wrong. |
+| `backup` | Stops the API and the storage for a moment and saves the database, the files and `.env` in `backups/<date>-<time>/`. |
+| `restore [folder]` | Replaces all data with a backup and runs the version of that backup. On a new server without `.env` it takes the settings from the backup too. |
+
+- **Running it again is safe.** `install` keeps an existing `.env` and goes on where it stopped. It stops when there is a database but no `.env`, because new secrets would not open the old data.
+- **Backups hold every secret.** Only their owner can read them. `restore` compares them with their checksums before it changes anything. Copy them off the host, and delete old ones yourself: the script never does.
+- **Unattended:** `--yes` takes the default of every question, for example `backup --yes` in cron. `install --yes` takes its answers from environment variables, which the head of the script lists. `GEOHUB_BACKUP_DIR` sets another folder for backups.
+- **The compose files follow the version.** The script checks out the tag of the version it runs, so do not edit tracked files on the server. Settings belong in `.env`.
+
+## First install by hand
 
 ```sh
 git clone <geohub-url> geohub && cd geohub
