@@ -26,6 +26,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - Spatial analysis: a panel shows that the analysis runs and which dataset it makes, the lists of datasets name the geometry, and *Add a statistic* offers one that is not chosen yet.
 
 ### Fixed
+- Selected text stands out from the background, also in fields.
 - The hand cursor is only on what can be dragged. Items in the catalogue, and features on the map in Map Studio and GeoHub Field, have the pointer of something to click; measuring in Map Studio has a crosshair.
 - Print map: the symbols in the legend are as transparent as on the map. They were solid.
 - Print map: a layer that goes on in the next column of the legend has its name there again, and layers with one symbol are in bold. Their rows could be read as part of another layer.

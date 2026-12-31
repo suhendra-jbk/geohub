@@ -334,14 +334,14 @@ textarea {
   box-shadow: none;
 }
 /* The number of a slider: the box has the border, for the unit in it. */
+/* The field fills the box, below the unit, so selecting can start anywhere in it. */
 .ui-number {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
   width: 64px;
   height: var(--control-h-sm);
-  padding: 0 var(--space-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -355,14 +355,20 @@ textarea {
 }
 .ui-number > input {
   flex: 1;
+  min-width: 0;
   height: 100%;
-  padding: 0;
+  padding: 0 calc(var(--space-2) + var(--unit) + 2px) 0 var(--space-1);
   border: 0;
   background: none;
   box-shadow: none;
   font-size: inherit;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+.ui-number > span {
+  position: absolute;
+  right: var(--space-2);
+  pointer-events: none;
 }
 @media (pointer: coarse) {
   .ui-number {
