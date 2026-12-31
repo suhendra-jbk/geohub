@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs and looks after GeoHub on a Linux server, with the released images and HTTPS in front
-# (docker-compose.yml + docker-compose.prod.yml). See docs/DEPLOYMENT.md.
+# (docker-compose.yml + docker-compose.prod.yml), or behind a web server that is already there
+# (docker-compose.behind-proxy.yml). See docs/DEPLOYMENT.md.
 #
 #   ./deploy/geohub.sh                    menu
 #   ./deploy/geohub.sh install [X.Y.Z]    check the server, ask, write .env, start
@@ -74,7 +75,14 @@ is_host() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z][a-z0-9
 is_email() { [[ "$1" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+$ ]] || { say "  Enter a complete email address."; false; }; }
 is_username() { [[ "$1" =~ ^[a-z0-9][a-z0-9._-]{2,49}$ ]] || { say "  3 to 50 characters: lower case letters, digits, dots, - or _"; false; }; }
 is_name() { [[ "$1" =~ [A-Za-z0-9] && ! "$1" =~ [\'\"\\\$] ]] || { say "  Enter a name without quotes, \\ or \$. It can be changed later in the app."; false; }; }
-is_tls_choice() { [[ "$1" =~ ^[12]$ ]] || { say "  Choose 1 or 2."; false; }; }
+is_tls_choice() {
+  [[ "$1" =~ ^[123]$ ]] || { say "  Choose 1, 2 or 3."; return 1; }
+  [ "$1" = 3 ] || ! web_ports_used || { say "  Port 80 or 443 is used by another program. Stop it first, or choose 3."; return 1; }
+}
+is_free_port() {
+  [[ "$1" =~ ^[0-9]{4,5}$ ]] && [ "$1" -ge 1024 ] && [ "$1" -le 65535 ] || { say "  Enter a number from 1024 to 65535."; return 1; }
+  ! port_used "$1" || { say "  Port $1 is used by another program."; return 1; }
+}
 
 # --- .env, versions, compose
 
@@ -117,9 +125,11 @@ back_to_files() { [ "$(repo rev-parse HEAD)" = "$1" ] || repo checkout --quiet "
 
 # A released image never changes, so one that is here is not looked up again: starting works without the registry.
 compose() {
-  GEOHUB_PULL_POLICY=missing docker compose --project-directory "$ROOT" --env-file "$ENV_FILE" \
-    -f "$ROOT/docker-compose.yml" -f "$ROOT/docker-compose.prod.yml" "$@"
+  local files=(-f "$ROOT/docker-compose.yml" -f "$ROOT/docker-compose.prod.yml")
+  ! is_behind_proxy || files+=(-f "$ROOT/docker-compose.behind-proxy.yml")
+  GEOHUB_PULL_POLICY=missing docker compose --project-directory "$ROOT" --env-file "$ENV_FILE" "${files[@]}" "$@"
 }
+is_behind_proxy() { [ "$(env_get PROXY_TLS)" = external ]; }
 project() {
   local name
   name="$(env_get COMPOSE_PROJECT_NAME)"
@@ -176,10 +186,18 @@ check_server() {
 
 port_used() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
+web_ports() {
+  if [ "${PROXY_TLS:-}" = external ]; then echo 80 443; else echo "${PROXY_HTTP_PORT:-80}" "${PROXY_HTTPS_PORT:-443}"; fi
+}
+web_ports_used() {
+  local port
+  for port in $(web_ports); do ! port_used "$port" || return 0; done
+  return 1
+}
 check_ports() {
   local port
-  for port in "${PROXY_HTTP_PORT:-80}" "${PROXY_HTTPS_PORT:-443}"; do
-    if port_used "$port"; then bad "Port $port is used by another program. Stop that program first."; else ok "Port $port is free"; fi
+  for port in $(web_ports); do
+    if port_used "$port"; then warn "Port $port is used by another program. If that is a web server, GeoHub can run behind it."; else ok "Port $port is free"; fi
   done
 }
 
@@ -208,15 +226,22 @@ fetch_https() {
   curl "${options[@]}" --noproxy '*' --resolve "$host:$port:127.0.0.1" "${@:3}" "https://$host:$port$path"
 }
 
-served_version() {
-  fetch_https "$(env_get SITE_ADDRESS)" /api/health --fail 2>/dev/null |
+# GeoHub itself, without the web server in front when there is one.
+fetch_geohub() {
+  if is_behind_proxy; then
+    curl --silent --show-error --max-time 15 --noproxy '*' --header "Host: $1" "${@:3}" "http://127.0.0.1:$(env_get PROXY_HTTP_PORT)$2"
+  else fetch_https "$@"; fi
+}
+
+served_version() { # fetch_geohub or fetch_https
+  "${1:-fetch_geohub}" "$(env_get SITE_ADDRESS)" /api/health --fail 2>/dev/null |
     sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true
 }
 
-wait_for_version() { # version, seconds
+wait_for_version() { # version, seconds, fetch_geohub or fetch_https
   local end=$((SECONDS + $2))
   while [ "$SECONDS" -lt "$end" ]; do
-    [ "$(served_version)" != "$1" ] || return 0
+    [ "$(served_version "${3:-fetch_geohub}")" != "$1" ] || return 0
     sleep 3
   done
   return 1
@@ -235,7 +260,11 @@ check_app() {
   done
 
   expected="$(env_get APP_VERSION)"
-  version="$(served_version)"
+  if is_behind_proxy; then
+    if [ -n "$(served_version)" ]; then ok "GeoHub answers on 127.0.0.1:$(env_get PROXY_HTTP_PORT), for the web server in front"
+    else bad "GeoHub does not answer on 127.0.0.1:$(env_get PROXY_HTTP_PORT)."; fi
+  fi
+  version="$(served_version fetch_https)"
   if [ "$version" = "$expected" ]; then ok "https://$(env_get SITE_ADDRESS) answers, version $version"
   elif [ -n "$version" ]; then bad "Version $version is running, but .env says $expected."
   else bad "https://$(env_get SITE_ADDRESS) does not answer: $(fetch_https "$(env_get SITE_ADDRESS)" /api/health 2>&1 >/dev/null | head -n 1)"; fi
@@ -279,31 +308,42 @@ install_docker() {
 }
 
 write_env() {
-  local site s3 tls choice org username email slug tmp name
+  local site s3 tls choice port org username email slug tmp name
   title "Settings"
   say "Press Enter to take the value in brackets."
   ask site "Domain of the app, e.g. gis.example.com" "${SITE_ADDRESS:-}" is_host
-  ask s3 "Domain of the file storage" "${S3_SITE_ADDRESS:-storage.$site}" is_host
+  ask s3 "Domain of the file storage" "${S3_SITE_ADDRESS:-s3.$site}" is_host
   while [ "$s3" = "$site" ]; do
     [ "$YES" = 0 ] || die "the two domains must differ."
     say "  The two domains must differ."
-    ask s3 "Domain of the file storage" "storage.$site" is_host
+    ask s3 "Domain of the file storage" "s3.$site" is_host
   done
   say "HTTPS certificate:"
   say "  1) Let's Encrypt: automatic. Needs a public domain, and ports 80 and 443 open to the internet"
   say "  2) Internal CA: for a local network. Its certificate has to be installed on every device"
+  say "  3) A web server that already runs here (Caddy, nginx) does HTTPS, and passes both domains on to GeoHub"
   choice=1
-  [ "${PROXY_TLS:-}" != internal ] || choice=2
+  ! web_ports_used || choice=3
+  case "${PROXY_TLS:-}" in internal) choice=2 ;; external) choice=3 ;; ?*) choice=1 ;; esac
   ask choice "Choice" "$choice" is_tls_choice
-  if [ "$choice" = 2 ]; then tls=internal
-  else
-    tls="${PROXY_TLS:-}"
-    [ "$tls" != internal ] || tls=''
-    ask tls "Email for Let's Encrypt" "$tls" is_email
-  fi
+  case "$choice" in
+    1)
+      tls="${PROXY_TLS:-}"
+      [[ "$tls" == *@* ]] || tls=''
+      ask tls "Email for Let's Encrypt" "$tls" is_email
+      ;;
+    2) tls=internal ;;
+    3)
+      tls=external
+      port="${PROXY_HTTP_PORT:-8088}"
+      while [ -z "${PROXY_HTTP_PORT:-}" ] && port_used "$port"; do port=$((port + 1)); done
+      ask port "Port for GeoHub, reachable on this server only" "$port" is_free_port
+      ;;
+  esac
   ask org "Name of the organization" "${GEOHUB_ORG_NAME:-}" is_name
   ask username "Admin user name" "${GEOHUB_ADMIN_USERNAME:-admin}" is_username
-  if [[ "$tls" != internal ]]; then email="${GEOHUB_ADMIN_EMAIL:-$tls}"; else email="${GEOHUB_ADMIN_EMAIL:-}"; fi
+  email="${GEOHUB_ADMIN_EMAIL:-}"
+  [[ "$tls" != *@* ]] || email="${email:-$tls}"
   ask email "Admin email" "$email" is_email
 
   title "Checking the domains"
@@ -318,7 +358,11 @@ write_env() {
   say "  Version       : $VERSION"
   say "  App           : https://$site"
   say "  File storage  : https://$s3"
-  if [ "$tls" = internal ]; then say "  Certificate   : internal CA"; else say "  Certificate   : Let's Encrypt ($tls)"; fi
+  case "$tls" in
+    internal) say "  Certificate   : internal CA" ;;
+    external) say "  Certificate   : from the web server in front, which reaches GeoHub on 127.0.0.1:$port" ;;
+    *) say "  Certificate   : Let's Encrypt ($tls)" ;;
+  esac
   say "  Organization  : $org"
   say "  Admin         : $username ($email)"
   confirm "Continue?" n || die "cancelled. Nothing was installed."
@@ -349,6 +393,7 @@ write_env() {
   for name in PROXY_HTTP_PORT PROXY_HTTPS_PORT GEOHUB_REGISTRY; do
     [ -z "${!name:-}" ] || env_set "$name" "${!name}" "$tmp"
   done
+  [ "$tls" != external ] || env_set PROXY_HTTP_PORT "$port" "$tmp"
   mv "$tmp" "$ENV_FILE"
   ok ".env written with random secrets, readable by its owner only"
 }
@@ -363,6 +408,31 @@ save_root_ca() {
   compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$ROOT/geohub-root-ca.crt" >/dev/null 2>&1 || return 0
   say "The certificate of the internal CA is in $ROOT/geohub-root-ca.crt."
   say "Install it on every device that opens GeoHub, or the browser shows a warning."
+}
+
+# The web server in front serves other sites too, so its settings are left to its owner.
+connect_web_server() { # version
+  is_behind_proxy || return 0
+  title "Connect the web server"
+  say "GeoHub is running on 127.0.0.1:$(env_get PROXY_HTTP_PORT). With Caddy, add this to /etc/caddy/Caddyfile:"
+  say
+  say "$(env_get SITE_ADDRESS), $(env_get S3_SITE_ADDRESS) {"
+  say "	reverse_proxy 127.0.0.1:$(env_get PROXY_HTTP_PORT)"
+  say "}"
+  say
+  say "Then check and load it:"
+  say "  sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy"
+  say "For nginx, see docs/DEPLOYMENT.md."
+  say
+  while [ "$YES" = 0 ] && confirm "Added? Check https://$(env_get SITE_ADDRESS) now? (n = do it later)" y; do
+    say "Waiting for an answer (up to 1 minute while the certificate is made)..."
+    if wait_for_version "$1" 60 fetch_https; then
+      ok "https://$(env_get SITE_ADDRESS) answers"
+      return 0
+    fi
+    warn "No answer yet: $(fetch_https "$(env_get SITE_ADDRESS)" /api/health 2>&1 | head -c 200 | tr '\n' ' ')"
+  done
+  say "Once the web server is set up, check it with: $0 check"
 }
 
 cmd_install() {
@@ -404,12 +474,15 @@ cmd_install() {
     compose logs --tail 20 api >&2 || true
     die "GeoHub could not be started. Fix the cause and run again: $0 install"
   }
-  say "Waiting for https://$(env_get SITE_ADDRESS) to answer (up to 5 minutes while the certificate is made)..."
+  if is_behind_proxy; then say "Waiting for GeoHub to answer..."
+  else say "Waiting for https://$(env_get SITE_ADDRESS) to answer (up to 5 minutes while the certificate is made)..."; fi
   if ! wait_for_version "$VERSION" 300; then
     check_app
+    ! is_behind_proxy || die "GeoHub does not answer. See: docker logs $(project)-proxy"
     die "GeoHub is running, but HTTPS does not answer yet. The usual cause is DNS, or ports 80 and 443 that are closed. Fix that and run again: $0 install"
   fi
 
+  connect_web_server "$VERSION"
   title "GeoHub is ready: https://$(env_get SITE_ADDRESS)"
   save_root_ca
   password="$(env_get GEOHUB_ADMIN_PASSWORD)"
@@ -524,7 +597,7 @@ restore_from() {
   helper '' sh -c 'find /data -mindepth 1 -delete && tar -C /data -xf -' <"$from/objects.tar" ||
     die "the files could not be restored. GeoHub is stopped; run restore again with the same folder."
   compose up -d --no-build --wait </dev/null || die "GeoHub $version could not be started. See: docker logs $(project)-api"
-  wait_for_version "$version" 300 || die "the data is restored, but HTTPS does not answer yet. Check with: $0 check"
+  wait_for_version "$version" 300 || die "the data is restored, but GeoHub does not answer yet. Check with: $0 check"
   ok "GeoHub is running again with version $version and the data from $from"
 }
 
