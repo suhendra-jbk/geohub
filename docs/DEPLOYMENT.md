@@ -45,12 +45,27 @@ Staging and production use the same two compose files and differ only in their e
 
 | | Staging | Production |
 |---|---|---|
-| `SITE_ADDRESS` / `S3_SITE_ADDRESS` | `geohub.test` / `s3.geohub.test` | your domain / `storage.` + your domain |
+| `SITE_ADDRESS` / `S3_SITE_ADDRESS` | `geohub.test` / `s3.geohub.test` | your domain / `s3.` + your domain |
 | `PROXY_TLS` | `internal` (Caddy's own CA) | an email address: Let's Encrypt, automatic |
 | `GEOHUB_EMBED_ORIGINS` | empty: any site may [embed](modules/embed.md) public maps and apps | the sites that may, separated by spaces, or `'none'` |
 | Images | pulled, or built with `GEOHUB_PULL_POLICY=build` | pulled, pinned `APP_VERSION` |
 
 **Staging on one machine (`*.test`).** `.test` names do not resolve and no public CA issues for them. Add `127.0.0.1 geohub.test s3.geohub.test` to the hosts file, and trust the root certificate that Caddy created: `docker cp <project>-proxy:/data/caddy/pki/authorities/local/root.crt .`, then import it into the system store (Firefox keeps its own). Keep the `proxy-data` volume: it holds that CA, and deleting it makes a new one.
+
+**Behind a web server that is already there.** When another web server has ports 80 and 443 and serves other sites, GeoHub runs behind it. Set `PROXY_TLS=external` and `PROXY_HTTP_PORT` to a free port such as 8088, and add `-f docker-compose.behind-proxy.yml` to every `docker compose` command (the [script](#the-deployment-script) does so by itself). `proxy` then serves plain HTTP on `127.0.0.1` only, and the web server in front does HTTPS for both hostnames. With Caddy:
+
+```text
+gis.example.com, s3.gis.example.com {
+	reverse_proxy 127.0.0.1:8088
+}
+```
+
+Any other web server has to:
+
+- pass the original `Host` on, because both sites share the port and presigned URLs are signed for the host;
+- set `X-Forwarded-For` to the address of the visitor and drop what the visitor sent (nginx: `proxy_set_header X-Forwarded-For $remote_addr;`). The sign-in limit and the audit log use it;
+- set `X-Forwarded-Proto` to `https`;
+- allow large uploads on the storage host (nginx: `client_max_body_size 0; proxy_request_buffering off;`).
 
 **Production.** Point DNS for both names at the host, open 80 and 443, set `PROXY_TLS` to a contact email, and Caddy obtains and renews the certificates. There is nothing to run for renewal.
 
@@ -65,7 +80,7 @@ sudo ./deploy/geohub.sh
 
 | Command | What it does |
 |---|---|
-| `install [X.Y.Z]` | Checks memory, disk, Docker and ports, and offers to install Docker. Asks for the two hostnames, the certificate, the organization and the admin. Writes `.env` with random secrets, starts the newest release and waits until HTTPS answers. Shows the admin password once and removes it from `.env`. |
+| `install [X.Y.Z]` | Checks memory, disk, Docker and ports, and offers to install Docker. Asks for the two hostnames, the certificate (Let's Encrypt, an internal CA, or a web server that is already there), the organization and the admin. Writes `.env` with random secrets, starts the newest release and waits until HTTPS answers. Shows the admin password once and removes it from `.env`. |
 | `update [X.Y.Z]` | Shows the changes, pulls the images, makes a backup and starts the new version. When it does not come up, offers the old version with the data from the backup. |
 | `check` | Looks at the server, the containers, both hostnames and the age of the last backup. Changes nothing. The exit code is 1 when something is wrong. |
 | `backup` | Stops the API and the storage for a moment and saves the database, the files and `.env` in `backups/<date>-<time>/`. |

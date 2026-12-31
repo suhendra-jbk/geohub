@@ -37,7 +37,7 @@ services:
       - web
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS, e.g. gis.example.com}
-      S3_SITE_ADDRESS: ${S3_SITE_ADDRESS:?set S3_SITE_ADDRESS, e.g. storage.gis.example.com}
+      S3_SITE_ADDRESS: ${S3_SITE_ADDRESS:?set S3_SITE_ADDRESS, e.g. s3.gis.example.com}
       PROXY_TLS: ${PROXY_TLS:?set PROXY_TLS to internal, or to an email for Let's Encrypt}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro

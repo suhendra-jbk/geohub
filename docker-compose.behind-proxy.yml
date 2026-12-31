@@ -1,0 +1,15 @@
+# On top of docker-compose.prod.yml, for a server where another web server already has ports 80 and 443
+# (PROXY_TLS=external in .env). That server does HTTPS and passes both hostnames on to this port, which
+# only this machine can reach. deploy/geohub.sh adds this file by itself. See docs/DEPLOYMENT.md.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.behind-proxy.yml up -d --no-build
+
+services:
+  proxy:
+    environment:
+      SITE_SCHEME: http://
+      PROXY_TLS: internal # not used over plain HTTP, but the Caddyfile needs a valid value
+      # The visitor's address comes from the web server in front, which reaches the container from a private one.
+      TRUSTED_PROXIES: private_ranges
+    ports: !override
+      - "127.0.0.1:${PROXY_HTTP_PORT:?set PROXY_HTTP_PORT, e.g. 8088}:80"

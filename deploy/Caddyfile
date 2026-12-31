@@ -2,11 +2,16 @@
 #   SITE_ADDRESS     the public host of the app, e.g. geohub.test or gis.example.com
 #   S3_SITE_ADDRESS  the public host of the object storage (presigned URLs are signed for it)
 #   PROXY_TLS        "internal" for Caddy's own CA (staging), or an email for Let's Encrypt (production)
+#   SITE_SCHEME, TRUSTED_PROXIES  set by docker-compose.behind-proxy.yml only: plain HTTP behind a web
+#                    server that does HTTPS and names the visitor. Without it no forwarded address is believed.
 {
 	admin off
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES:255.255.255.255/32}
+	}
 }
 
-{$SITE_ADDRESS} {
+{$SITE_SCHEME}{$SITE_ADDRESS} {
 	tls {$PROXY_TLS}
 	header Strict-Transport-Security "max-age=31536000"
 
@@ -32,7 +37,7 @@
 
 # Browsers upload and download with presigned URLs, from the app's origin to this host: a cross-origin
 # request, so the storage host answers CORS for the app's origin only. The bucket has no CORS rules of its own.
-{$S3_SITE_ADDRESS} {
+{$SITE_SCHEME}{$S3_SITE_ADDRESS} {
 	tls {$PROXY_TLS}
 	header Strict-Transport-Security "max-age=31536000"
 
