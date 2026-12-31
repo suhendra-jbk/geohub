@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import './lib/useLeaveGuard' // listens before the router does
 import '@fontsource-variable/atkinson-hyperlegible-next'
 import './styles/tokens.css'
 import './styles/accents.css'

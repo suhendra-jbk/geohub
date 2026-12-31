@@ -304,7 +304,6 @@ export default function MapStudioApp() {
     saving,
     saveMsg,
     setShowSaveModal,
-    confirmLeave,
     handleSaveMap,
     handleSaveAsMap,
     submitSaveMap
@@ -659,7 +658,7 @@ export default function MapStudioApp() {
           }
         />
 
-        <MapMenu open={menuOpen} onClose={() => setMenuOpen(false)} confirmLeave={confirmLeave} />
+        <MapMenu open={menuOpen} onClose={() => setMenuOpen(false)} unsaved={hasUnsavedChanges} />
 
         <div
           className={`map-studio-main ${settingsShown ? 'settings-open' : ''} ${tableLayer ? 'table-open' : ''}`}

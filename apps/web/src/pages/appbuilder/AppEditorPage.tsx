@@ -35,8 +35,8 @@ import { AppPanel, WidgetPanel } from './Inspector'
 import { WidgetPalette } from './WidgetPalette'
 import '../../styles/appbuilder.css'
 import { tx } from '../../i18n'
-import { confirmDialog } from '../../components/dialogs'
 import { Loading } from '../../components/ui/Loading'
+import { leave, useLeaveGuard } from '../../lib/useLeaveGuard'
 import { useHistory } from '../../lib/useHistory'
 import { useMedia } from '../../lib/useMedia'
 
@@ -104,13 +104,7 @@ export function AppEditorPage() {
     }
   }, [app, asset])
 
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault()
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  useLeaveGuard(dirty)
 
   // First dataset layer of a linked map: the default source for new data widgets.
   const linkedId = Object.values(app?.widgets ?? {}).find((x) => x.type === 'map')?.props.mapId as
@@ -272,22 +266,7 @@ export function AppEditorPage() {
                 className="ui-icon-btn"
                 title={tx('Kembali ke App Builder', 'Back to App Builder')}
                 aria-label={tx('Kembali ke App Builder', 'Back to App Builder')}
-                onClick={async () => {
-                  if (
-                    dirty &&
-                    !(await confirmDialog({
-                      title: tx('Tinggalkan editor?', 'Leave the editor?'),
-                      message: tx(
-                        'Ada perubahan yang belum disimpan.',
-                        'You have unsaved changes.'
-                      ),
-                      confirmLabel: tx('Tinggalkan', 'Leave'),
-                      danger: true
-                    }))
-                  )
-                    return
-                  navigate('/apps/app-builder')
-                }}
+                onClick={() => void leave(dirty, () => navigate('/apps/app-builder'))}
               >
                 <ArrowLeft size={17} strokeWidth={1.75} />
               </button>

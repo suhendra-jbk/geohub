@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { useLanguage, tx } from '../i18n'
 import { useAuth } from '../auth'
 import { useTheme } from '../theme'
+import { leave } from '../lib/useLeaveGuard'
 import { Avatar } from './ui'
 import { Building2, FolderOpen, Home, LogOut, Moon, Sun, Users } from 'lucide-react'
 
@@ -32,9 +33,9 @@ const getNavItems = (
 export const MapMenu: React.FC<{
   open: boolean
   onClose: () => void
-  /** Asked before signing out; links are guarded by the page itself. */
-  confirmLeave: () => Promise<boolean>
-}> = ({ open, onClose, confirmLeave }) => {
+  /** Asked about before signing out; links are guarded by the page itself. */
+  unsaved: boolean
+}> = ({ open, onClose, unsaved }) => {
   const { t } = useLanguage()
   const { user, logout } = useAuth()
   const { theme, setMode } = useTheme()
@@ -98,7 +99,7 @@ export const MapMenu: React.FC<{
           </button>
           <button
             className="map-nav-link map-nav-exit"
-            onClick={() => void confirmLeave().then((ok) => (ok ? logout() : undefined))}
+            onClick={() => void leave(unsaved, () => void logout())}
             title={t('nav.logout')}
           >
             <span className="map-nav-icon">
