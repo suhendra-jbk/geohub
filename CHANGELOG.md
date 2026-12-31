@@ -4,6 +4,8 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-31
+
 ### Added
 - Map Studio: polygons shown as 3D buildings, with the height from a field in metres or floors (*Style → Height (3D)*).
 - Map Studio: 3D terrain from an uploaded DEM, with shaded slopes, an exaggeration and a direction for the sunlight (*Style → 3D terrain*). Apps, embedded maps and public maps show both.
@@ -23,6 +25,7 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - API: an API key in the URL (`?access_token=ghk_…`) is refused with a 401. Scripts that did this have to send the header `Authorization: Bearer ghk_…`. The web app and the QGIS plugin are not affected.
 - After 20 wrong API keys in a minute from one address, more wrong keys from there get a 429. Keys that work are not held up.
 - The audit log shows when a revoked or expired API key is still being used, with its owner and the IP address.
+- The released images are at `ghcr.io/suhendra-jbk/geohub-api` and `geohub-web` from this version on. 0.21.0 and older stay at `ghcr.io/suhendra0812`: set `GEOHUB_REGISTRY=ghcr.io/suhendra0812` in `.env` to run one of those.
 - The OGC API Features URL of a dataset moved from *Overview* to *Integrations*.
 - Spatial analysis in Map Studio starts with the dataset of the selected layer, and lists the datasets on the map first.
 - Spatial analysis: a panel shows that the analysis runs and which dataset it makes, the lists of datasets name the geometry, and *Add a statistic* offers one that is not chosen yet.
@@ -393,26 +396,27 @@ All notable changes to GeoHub are listed here. The format follows [Keep a Change
 - App Builder with templates and 21 widgets.
 - Light and dark themes.
 
-[Unreleased]: https://github.com/suhendra0812/geohub/compare/v0.21.0...HEAD
-[0.21.0]: https://github.com/suhendra0812/geohub/compare/v0.20.1...v0.21.0
-[0.20.1]: https://github.com/suhendra0812/geohub/compare/v0.20.0...v0.20.1
-[0.20.0]: https://github.com/suhendra0812/geohub/compare/v0.19.0...v0.20.0
-[0.19.0]: https://github.com/suhendra0812/geohub/compare/v0.18.0...v0.19.0
-[0.18.0]: https://github.com/suhendra0812/geohub/compare/v0.17.0...v0.18.0
-[0.17.0]: https://github.com/suhendra0812/geohub/compare/v0.16.0...v0.17.0
-[0.16.0]: https://github.com/suhendra0812/geohub/compare/v0.15.0...v0.16.0
-[0.15.0]: https://github.com/suhendra0812/geohub/compare/v0.14.0...v0.15.0
-[0.14.0]: https://github.com/suhendra0812/geohub/compare/v0.13.0...v0.14.0
-[0.13.0]: https://github.com/suhendra0812/geohub/compare/v0.12.0...v0.13.0
-[0.12.0]: https://github.com/suhendra0812/geohub/compare/v0.11.0...v0.12.0
-[0.11.0]: https://github.com/suhendra0812/geohub/compare/v0.10.0...v0.11.0
-[0.10.0]: https://github.com/suhendra0812/geohub/compare/v0.9.0...v0.10.0
-[0.9.0]: https://github.com/suhendra0812/geohub/compare/v0.8.0...v0.9.0
-[0.8.0]: https://github.com/suhendra0812/geohub/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/suhendra0812/geohub/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/suhendra0812/geohub/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/suhendra0812/geohub/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/suhendra0812/geohub/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/suhendra0812/geohub/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/suhendra0812/geohub/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/suhendra0812/geohub/releases/tag/v0.1.0
+[Unreleased]: https://github.com/suhendra-jbk/geohub/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/suhendra-jbk/geohub/compare/v0.21.0...v0.22.0
+[0.21.0]: https://github.com/suhendra-jbk/geohub/compare/v0.20.1...v0.21.0
+[0.20.1]: https://github.com/suhendra-jbk/geohub/compare/v0.20.0...v0.20.1
+[0.20.0]: https://github.com/suhendra-jbk/geohub/compare/v0.19.0...v0.20.0
+[0.19.0]: https://github.com/suhendra-jbk/geohub/compare/v0.18.0...v0.19.0
+[0.18.0]: https://github.com/suhendra-jbk/geohub/compare/v0.17.0...v0.18.0
+[0.17.0]: https://github.com/suhendra-jbk/geohub/compare/v0.16.0...v0.17.0
+[0.16.0]: https://github.com/suhendra-jbk/geohub/compare/v0.15.0...v0.16.0
+[0.15.0]: https://github.com/suhendra-jbk/geohub/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/suhendra-jbk/geohub/compare/v0.13.0...v0.14.0
+[0.13.0]: https://github.com/suhendra-jbk/geohub/compare/v0.12.0...v0.13.0
+[0.12.0]: https://github.com/suhendra-jbk/geohub/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/suhendra-jbk/geohub/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/suhendra-jbk/geohub/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/suhendra-jbk/geohub/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/suhendra-jbk/geohub/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/suhendra-jbk/geohub/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/suhendra-jbk/geohub/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/suhendra-jbk/geohub/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/suhendra-jbk/geohub/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/suhendra-jbk/geohub/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/suhendra-jbk/geohub/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/suhendra-jbk/geohub/releases/tag/v0.1.0

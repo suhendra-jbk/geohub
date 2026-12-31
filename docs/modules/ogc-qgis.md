@@ -1,6 +1,6 @@
 # OGC services and QGIS
 
-The OGC proxy exists since 0.1.0. OGC API Features and QGIS editing since 0.6.0. WFS output is new after 0.21.0. Related: [sync and Field](sync-field.md), [data sources](data-sources.md), [MIGRATION.md](../MIGRATION.md) (cutting an ArcGIS layer over).
+The OGC proxy exists since 0.1.0. OGC API Features and QGIS editing since 0.6.0. WFS output since 0.22.0. Related: [sync and Field](sync-field.md), [data sources](data-sources.md), [MIGRATION.md](../MIGRATION.md) (cutting an ArcGIS layer over).
 
 ## Purpose
 

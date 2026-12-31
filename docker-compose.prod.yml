@@ -1,8 +1,8 @@
 # Production override (also used for staging): run the released images from GHCR instead of building
 # from source, and put HTTPS in front.
 #
-#   APP_VERSION=0.21.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
-#   APP_VERSION=0.21.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+#   APP_VERSION=0.22.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+#   APP_VERSION=0.22.0 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 #
 # Set APP_VERSION in .env to pin the version. Needs Docker Compose 2.24 or newer (!override, !reset).
 # Staging on a machine without published images: set GEOHUB_PULL_POLICY=build to build from source.
@@ -12,7 +12,7 @@ services:
   api:
     # Only `proxy` publishes ports: the API, the web app and the database are reachable inside the compose network only.
     ports: !reset []
-    image: ${GEOHUB_REGISTRY:-ghcr.io/suhendra0812}/geohub-api:${APP_VERSION:?set APP_VERSION to a released version}
+    image: ${GEOHUB_REGISTRY:-ghcr.io/suhendra-jbk}/geohub-api:${APP_VERSION:?set APP_VERSION to a released version}
     pull_policy: ${GEOHUB_PULL_POLICY:-always}
 
   web:
@@ -24,7 +24,7 @@ services:
       target: !reset null # the built app on Caddy, not the dev server
       args:
         APP_VERSION: ${APP_VERSION}
-    image: ${GEOHUB_REGISTRY:-ghcr.io/suhendra0812}/geohub-web:${APP_VERSION:?set APP_VERSION to a released version}
+    image: ${GEOHUB_REGISTRY:-ghcr.io/suhendra-jbk}/geohub-web:${APP_VERSION:?set APP_VERSION to a released version}
     pull_policy: ${GEOHUB_PULL_POLICY:-always}
 
   # The only service reachable from outside: HTTPS for the app and for the object storage.
