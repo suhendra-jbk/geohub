@@ -25,6 +25,7 @@ import {
   type GeomKind
 } from './components/edit-panel/EditPanel'
 import { confirmDialog, errorDialog } from './components/dialogs'
+import { singlePoints } from './lib/density'
 import { syncLayersToMap, removeLayerFromMap, styleReady } from './lib/mapSync'
 import { buildMeasurementGeoJson } from './lib/geometry'
 import { computeScaleBar, scaleDenominator } from './lib/scaleBar'
@@ -575,14 +576,15 @@ export default function MapStudioApp() {
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const syncFn = () => syncLayersToMap(map, layers, highlight)
+    // Editing picks single points.
+    const syncFn = () => syncLayersToMap(map, editOpen ? singlePoints(layers) : layers, highlight)
     if (styleReady(map)) {
       syncFn()
     } else {
       map.once('style.load', syncFn)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layers, mapRef.current, highlight])
+  }, [layers, mapRef.current, highlight, editOpen])
 
   // Sync measurement overlay.
   useEffect(() => {

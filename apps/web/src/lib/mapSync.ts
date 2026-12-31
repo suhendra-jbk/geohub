@@ -1,9 +1,24 @@
 import * as maplibregl from 'maplibre-gl'
 import { LayerItem } from '../types/map'
-import { buildRenderData, colorExpression, layerLabels, sizeExpression } from './layerView'
+import {
+  baseColor,
+  buildRenderData,
+  colorExpression,
+  layerLabels,
+  sizeExpression
+} from './layerView'
 import { cogSourceUrl, demSourceUrl, isCogLayer, registerCogProtocol } from './cog'
 import { cogRenderUrl, rasterPaint } from './rasterStyle'
 import { isModelLayer, removeModel, syncModels } from './modelLayer'
+import {
+  clusterOptions,
+  clusterPaint,
+  densityOf,
+  heatPaint,
+  POINTS_FROM,
+  splitPoints,
+  textOn
+} from './density'
 import { DEFAULT_SUN, extrusionOf, heightExpression, terrainLayer } from './scene3d'
 
 /** Sub-layers per map layer, bottom to top. */
@@ -15,11 +30,14 @@ const GEOMETRY_SUFFIXES = [
   'line',
   'extrude',
   'model',
+  'heat',
   'circle',
   'hl',
+  'cluster',
+  'count',
   'label'
 ] as const
-const SUFFIX_RE = /^(.+)-(fill|stroke|extrude|circle|line|label|raster|hl)$/
+const SUFFIX_RE = /^(.+)-(fill|stroke|extrude|circle|line|label|raster|hl|heat|cluster|count)$/
 
 export function sourceId(layerId: string): string {
   return 'source-' + layerId
@@ -133,16 +151,28 @@ export function syncLayersToMap(
           } as any)
         }
       } else {
-        const data = layer.data
-          ? buildRenderData(layer)
-          : { type: 'FeatureCollection' as const, features: [] }
+        const density = densityOf(layer)
+        const data = !layer.data
+          ? { type: 'FeatureCollection' as const, features: [] }
+          : density
+            ? splitOnce(buildRenderData(layer))
+            : buildRenderData(layer)
+        const options = clusterOptions(density)
         const src = map.getSource(srcId) as maplibregl.GeoJSONSource | undefined
         if (!src) {
-          map.addSource(srcId, { type: 'geojson', data })
+          map.addSource(srcId, { type: 'geojson', data, ...options })
           dataOf(map).set(srcId, data)
-        } else if (dataOf(map).get(srcId) !== data) {
-          src.setData(data)
-          dataOf(map).set(srcId, data)
+        } else {
+          const now = src.getClusterOptions()
+          if (
+            !!now.cluster !== options.cluster ||
+            (options.cluster && Math.round(now.clusterRadius) !== options.clusterRadius)
+          )
+            void src.setClusterOptions(options)
+          if (dataOf(map).get(srcId) !== data) {
+            src.setData(data)
+            dataOf(map).set(srcId, data)
+          }
         }
       }
 
@@ -209,10 +239,13 @@ export function syncLayersToMap(
       }
 
       // 4. Points
+      const density = densityOf(layer)
+      const fades = density?.mode === 'heat'
       if (isPoint) {
+        const circleId = styledLayerId(layer.id, 'circle')
         syncPaintLayer(
           map,
-          styledLayerId(layer.id, 'circle'),
+          circleId,
           srcId,
           srcLayer,
           'circle',
@@ -220,12 +253,17 @@ export function syncLayersToMap(
           {
             'circle-radius': sizeExpression(layer, s.circleRadius || 8),
             'circle-color': colorExpression(layer, s.circleColor || '#ec4899'),
-            'circle-opacity': layer.opacity * (s.fillOpacity ?? 0.9),
+            'circle-opacity': appearing(fades, layer.opacity * (s.fillOpacity ?? 0.9)),
             'circle-stroke-width': s.circleStrokeWidth ?? 1.5,
             'circle-stroke-color': s.circleStrokeColor || '#ffffff',
-            'circle-stroke-opacity': layer.opacity
-          }
+            'circle-stroke-opacity': appearing(fades, layer.opacity)
+          },
+          {},
+          density?.mode === 'cluster' ? ['!', ['has', 'cluster_id']] : null
         )
+        // While the heat map stands for them, the points cannot be clicked either.
+        map.setLayerZoomRange(circleId, fades ? POINTS_FROM.heat - 1 : 0, 24)
+        syncDensityLayers(map, layer, srcId, visibility)
       }
 
       // 5. Selection highlight (pop-up feature)
@@ -421,7 +459,8 @@ function syncPaintLayer(
   layerId: string,
   srcId: string,
   srcLayer: string | undefined,
-  type: 'fill' | 'fill-extrusion' | 'line' | 'circle' | 'raster' | 'hillshade',
+  type:
+    'fill' | 'fill-extrusion' | 'line' | 'circle' | 'raster' | 'hillshade' | 'heatmap' | 'symbol',
   visibility: 'visible' | 'none',
   paint: Paint,
   layout: Layout = {},
@@ -442,7 +481,10 @@ function syncPaintLayer(
   map.setLayoutProperty(layerId, 'visibility', visibility)
   setIfChanged(map, layerId, 'paint', paint)
   setIfChanged(map, layerId, 'layout', layout)
-  if (filter !== undefined && JSON.stringify(map.getFilter(layerId)) !== JSON.stringify(filter))
+  if (
+    filter !== undefined &&
+    JSON.stringify(map.getFilter(layerId) ?? null) !== JSON.stringify(filter)
+  )
     map.setFilter(layerId, filter as any)
 }
 
@@ -469,6 +511,76 @@ const ANCHORS: Record<string, { anchor: string; offset: [number, number] }> = {
   center: { anchor: 'center', offset: [0, 0] },
   left: { anchor: 'right', offset: [-1.1, 0] },
   right: { anchor: 'left', offset: [1.1, 0] }
+}
+
+/** The opacity of points that take over from a heat map. */
+const appearing = (fades: boolean, opacity: number): unknown =>
+  fades
+    ? ['interpolate', ['linear'], ['zoom'], POINTS_FROM.heat - 1, 0, POINTS_FROM.heat, opacity]
+    : opacity
+
+const splits = new WeakMap<GeoJSON.FeatureCollection, GeoJSON.FeatureCollection>()
+/** The same result for the same data, so that the source is not filled again on every sync. */
+function splitOnce(fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection {
+  let split = splits.get(fc)
+  if (!split) splits.set(fc, (split = splitPoints(fc)))
+  return split
+}
+
+/** The clusters or the heat map of a layer of points. */
+function syncDensityLayers(
+  map: maplibregl.Map,
+  layer: LayerItem,
+  srcId: string,
+  visibility: 'visible' | 'none'
+): void {
+  const density = densityOf(layer)
+  const [heat, cluster, count] = ['heat', 'cluster', 'count'].map((s) => styledLayerId(layer.id, s))
+  const unused =
+    density?.mode === 'heat' ? [cluster, count] : density ? [heat] : [heat, cluster, count]
+  for (const id of unused) if (map.getLayer(id)) map.removeLayer(id)
+  if (density?.mode === 'heat') {
+    syncPaintLayer(
+      map,
+      heat,
+      srcId,
+      undefined,
+      'heatmap',
+      visibility,
+      heatPaint(layer, density, splitOnce(buildRenderData(layer)))
+    )
+    map.setLayerZoomRange(heat, 0, POINTS_FROM.heat)
+  } else if (density) {
+    const clusters = ['has', 'cluster_id']
+    syncPaintLayer(
+      map,
+      cluster,
+      srcId,
+      undefined,
+      'circle',
+      visibility,
+      clusterPaint(layer),
+      {},
+      clusters
+    )
+    syncPaintLayer(
+      map,
+      count,
+      srcId,
+      undefined,
+      'symbol',
+      visibility,
+      { 'text-color': textOn(baseColor(layer)), 'text-opacity': layer.opacity },
+      {
+        'text-field': ['get', 'point_count_abbreviated'],
+        'text-font': fontStack(map, true),
+        'text-size': 13,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true
+      },
+      clusters
+    )
+  }
 }
 
 function syncLabelLayer(
@@ -509,8 +621,9 @@ function syncLabelLayer(
     'text-halo-width': lab.haloWidth,
     'text-opacity': layer.opacity
   }
-  const minzoom = lab.minZoom ?? 0
-  const maxzoom = lab.maxZoom ?? 24
+  const points = densityOf(layer)?.mode === 'heat' ? POINTS_FROM.heat - 1 : 0
+  const minzoom = Math.max(lab.minZoom ?? 0, points)
+  const maxzoom = Math.max(lab.maxZoom ?? 24, minzoom)
   if (map.getLayer(id)) {
     const cur = map.getLayer(id)!
     if (cur.minzoom !== minzoom || cur.maxzoom !== maxzoom)

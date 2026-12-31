@@ -1,6 +1,6 @@
 import { Box } from 'lucide-react'
 import type { LayerItem } from '../types/map'
-import { legendOf } from '../lib/layerView'
+import { mapLegend } from '../lib/density'
 import { withoutFeatures } from '../lib/modelLayer'
 import { tx } from '../i18n'
 
@@ -48,7 +48,7 @@ export function Swatch({ layer, color, size }: { layer: LayerItem; color: string
 
 export function LayerLegend({ layer, compact }: { layer: LayerItem; compact?: boolean }) {
   if (withoutFeatures(layer)) return null
-  const lg = legendOf(layer)
+  const lg = mapLegend(layer)
   const single = !lg.gradient && lg.entries.length === 1 && !lg.title
   if (single && compact) return null
   const max = compact ? 8 : 40
@@ -59,7 +59,7 @@ export function LayerLegend({ layer, compact }: { layer: LayerItem; compact?: bo
         <div className="lg-gradient">
           <span
             className="lg-bar"
-            style={{ background: `linear-gradient(90deg, ${lg.gradient.from}, ${lg.gradient.to})` }}
+            style={{ background: `linear-gradient(90deg, ${lg.gradient.colors.join(', ')})` }}
           />
           <span className="lg-ends">
             <span>{lg.gradient.min}</span>
@@ -96,7 +96,9 @@ export function LayerSymbol({ layer }: { layer: LayerItem }) {
         <span className="lg-fill lg-raster" />
       </span>
     )
-  const lg = legendOf(layer)
-  const color = lg.gradient ? lg.gradient.to : (lg.entries[0]?.color ?? '#888')
+  const lg = mapLegend(layer)
+  const color = lg.gradient
+    ? lg.gradient.colors[lg.gradient.colors.length - 1]
+    : (lg.entries[0]?.color ?? '#888')
   return <Swatch layer={layer} color={color} />
 }

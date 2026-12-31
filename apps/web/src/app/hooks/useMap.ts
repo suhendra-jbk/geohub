@@ -7,6 +7,7 @@ import type { GeoEditorOptions } from 'maplibre-gl-geo-editor'
 import { BasemapOption, EditorGeomanTool, LayerItem } from '../../types/map'
 import { getGeoJsonBounds } from '../../services/gisUtils'
 import { fitPadding, NO_INSETS, type Insets } from '../../lib/mapInsets'
+import { clusterAt, openCluster } from '../../lib/density'
 import { queryableLayerIds } from '../../lib/mapSync'
 import { hoverCursor } from '../../lib/mapCursor'
 import { featuresAt } from '../../lib/pick3d'
@@ -457,6 +458,8 @@ export function useMap(basemap: BasemapOption) {
       mapInstance.on('rotate', updateCoords)
 
       // The features a click opens.
+      const clusterHere = (point: { x: number; y: number }) =>
+        clusterAt(map0, point, Object.keys(clickContextRef.current.layerNamesBySuffixId))
       const hitsAt = (point: { x: number; y: number }) => {
         const ctx = clickContextRef.current
         const base = ctx.popupLayerIds ?? Object.keys(ctx.layerNamesBySuffixId)
@@ -472,7 +475,8 @@ export function useMap(basemap: BasemapOption) {
       hoverCursor(mapInstance, (point) => {
         if (clickContextRef.current.measurementMode !== 'none') return 'crosshair'
         // A tool of the editor sets its own.
-        return !activeToolRef.current && hitsAt(point).length ? 'pointer' : ''
+        if (activeToolRef.current) return ''
+        return clusterHere(point) || hitsAt(point).length ? 'pointer' : ''
       })
 
       mapInstance.on('click', (e) => {
@@ -489,6 +493,12 @@ export function useMap(basemap: BasemapOption) {
         }
 
         try {
+          const cluster = clusterHere(e.point)
+          if (cluster) {
+            ctx.onInspect(null)
+            void openCluster(map0, cluster)
+            return
+          }
           const hits = hitsAt(e.point).map((h) => ({ ...h, coordinates: coords }))
           ctx.onInspect(hits.length ? { hits, coordinates: coords } : null)
         } catch (err) {
