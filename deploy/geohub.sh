@@ -109,7 +109,18 @@ latest_version() {
 }
 
 fetch_versions() {
-  repo fetch --quiet --tags origin </dev/null || die "cannot get the list of versions from $(repo remote get-url origin). Check the network of the server."
+  local url https
+  repo fetch --quiet --tags origin </dev/null && return 0
+  url="$(repo remote get-url origin)"
+  # git@host:owner/repo.git and ssh://git@host/owner/repo.git
+  https="$(printf '%s' "$url" | sed -nE 's#^(ssh://)?[^@/]+@([^:/]+)(:[0-9]+/|[:/])(.+)$#https://\2/\4#p')"
+  [ -n "$https" ] || die "cannot get the list of versions from $url (see the message above). Check the network of the server."
+  say
+  say "GeoHub was cloned over SSH, which needs a key of the user that runs this script: $(id -un)."
+  say "With sudo that is root, not you. A public repository needs no key over HTTPS. To switch:"
+  say
+  say "  git -C $ROOT remote set-url origin $https"
+  die "cannot get the list of versions from $url. Nothing was changed."
 }
 
 # The compose files belong to a version, so they move with it. Versions before this script stay on the
